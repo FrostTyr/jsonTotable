@@ -1,0 +1,176 @@
+/* 表格：工具栏、搜索框、分段控件、表头、单元格、徽标、分组子表、标签、选区、空状态。 */
+
+/* ── 表格工具栏 ── */
+/* 左边是"看"的（搜索、列），中间是视图，右边是"导出"；始终一行，窄一点时搜索框让位 */
+.table-toolbar {
+  min-height: 44px; flex: none; display: flex; align-items: center; gap: 8px;
+  padding: 6px 12px; border-bottom: 1px solid var(--border);
+}
+.search-box {
+  display: flex; align-items: center; gap: 6px; border: 1px solid var(--border);
+  border-radius: var(--radius-s); padding: 4px 9px; flex: 1 1 160px; min-width: 120px;
+  color: var(--muted); transition: border-color .15s, box-shadow .15s;
+}
+.search-box:focus-within { border-color: var(--primary); }
+.search-box input {
+  border: none; outline: none; background: transparent; color: var(--text);
+  font-size: 13px; width: 100%; padding: 0; min-width: 0;
+}
+.seg { display: flex; border: 1px solid var(--border); border-radius: var(--radius-s); overflow: hidden; flex: none; }
+.seg label {
+  position: relative;   /* 给视觉隐藏的单选按钮定位 */
+  display: flex; align-items: center; padding: 4px 10px; font-size: 12px;
+  color: var(--muted); cursor: pointer; user-select: none; white-space: nowrap;
+  transition: background .15s, color .15s;
+}
+.seg label + label { border-left: 1px solid var(--border); }
+.seg label.on { background: var(--primary); color: #fff; }
+html[data-theme="dark"] .seg label.on { color: #11111b; }
+/* 单选按钮只是视觉上隐藏，必须保留可聚焦：display:none 会让键盘和读屏都无法切换 */
+.seg input {
+  position: absolute; width: 1px; height: 1px; margin: -1px;
+  clip-path: inset(50%); overflow: hidden; white-space: nowrap;
+}
+.seg label:has(input:focus-visible) { box-shadow: inset 0 0 0 2px var(--focus-ring); }
+
+/* ── 表格 ── */
+/* contain: content —— 表格各自的重绘不牵连整页，避免一侧变更触发全量重排 */
+.table-wrap { flex: 1; min-height: 0; overflow: auto; position: relative; contain: content; }
+/* 表格字体与编辑器保持一致（JetBrains Mono 15px，同 Sublime 的 font_face / font_size） */
+table.grid { border-collapse: separate; border-spacing: 0; width: 100%; font-size: 15px; font-family: var(--mono); }
+table.grid[data-tw] { table-layout: fixed; --tw-row-height: 42px; }
+.grid[data-tw] > thead > tr > th, .grid[data-tw] > tbody > tr[data-row] > td {
+  overflow: hidden; text-overflow: ellipsis;
+}
+.grid[data-tw] > tbody > tr[data-row] > td {
+  height: var(--tw-row-height); line-height: 22px; vertical-align: middle;
+}
+/* 行窗口化的占位行：只用来撑住滚动高度，不显示内容 */
+.grid tr.tw-gap > td { padding: 0; border: none; background: transparent; }
+.grid th, .grid td {
+  padding: 8px 12px; text-align: left; white-space: nowrap;
+  border-bottom: 1px solid var(--border);
+}
+.grid thead th {
+  position: sticky; top: 0; z-index: 2; background: var(--thead-bg);
+  font-weight: 600; cursor: pointer; user-select: none; border-bottom: 1px solid var(--border);
+}
+/* 嵌套字段：完整层级放在上行，叶子字段名单独作为可排序表头。
+   行高统一走 --path-row-h，field-row 的 sticky 偏移与之联动，防止字号调整后错位。 */
+.grid thead .path-row th {
+  top: 0; z-index: 4; height: var(--path-row-h); padding-top: 4px; padding-bottom: 4px;
+  color: var(--primary); font-family: var(--mono); font-size: 12px; font-weight: 500;
+  cursor: default; border-bottom: none;
+}
+/* 字段名那一行吸在顶栏下；有分组行时让出它的高度（表格带 grouped 类，见 core.pathHeaderHTML） */
+.grid thead .field-row th { top: 0; z-index: 3; }
+.grid.grouped thead .field-row th { top: var(--path-row-h); }
+.grid thead .path-row th.idx { z-index: 5; }
+.grid thead .field-row th.idx { z-index: 4; }
+.grid thead th:hover { color: var(--primary); }
+.grid thead .path-row th:hover { color: var(--primary); }
+.grid thead th.sorted { color: var(--primary); }
+/* 排序入口是真正的按钮（键盘可以聚焦），外观与原来的纯文本表头一致；颜色跟随 th 的 hover / sorted */
+.grid .th-sort {
+  display: inline; margin: 0; padding: 0; border: 0; background: none;
+  font: inherit; color: inherit; cursor: pointer; user-select: none;
+}
+.grid .th-sort:focus-visible { box-shadow: 0 0 0 2px var(--focus-ring); border-radius: 3px; }
+.grid .th-arrow { font-size: 10px; margin-left: 3px; }
+.grid .th-gap { display: inline-block; width: 6px; }
+/* 列头筛选漏斗：默认半透明，列头 hover 显现；激活筛选时恒显主题色 */
+.grid .th-filter {
+  display: inline-flex; align-items: center; justify-content: center;
+  width: 15px; height: 15px; margin-left: 2px; padding: 0;
+  border: none; background: transparent; color: var(--muted);
+  opacity: .4; cursor: pointer; vertical-align: middle;
+  border-radius: 3px; transition: opacity .15s, color .15s, background .15s;
+}
+.grid thead th:hover .th-filter { opacity: 1; }
+.grid .th-filter:hover { background: var(--hover); color: var(--primary); }
+.grid .th-filter.active { opacity: 1; color: var(--primary); }
+/* 嵌套的子表字号更小，漏斗同步缩小 */
+.grid.sub .th-filter { width: 13px; height: 13px; }
+td.sub-empty { color: var(--muted); font-size: 13px; padding: 6px 12px; }
+.grid td.idx, .grid th.idx { position: sticky; left: 0; color: var(--muted); text-align: right; }
+/* 固定首列右侧细分隔线：横向滚动时与内容清晰分界 */
+.grid td.idx, .grid th.idx { box-shadow: inset -1px 0 0 var(--border); }
+.grid thead th.idx { z-index: 3; }
+.grid tbody td.idx { z-index: 1; background: var(--panel); }
+/* 斑马纹按行序交替。分组展开的主表不用这条：它中间夹着子表行，行序不等于记录序，改按记录交替（见下）。
+   只管直接子单元格，免得外层行的底色漏进嵌套的子表格 */
+.grid:not(:where(.layered)) tbody tr:nth-child(even) > td, .grid.sub tbody tr:nth-child(even) > td { background: var(--zebra); }
+.grid tbody tr > td.idx { background: var(--panel); }
+.grid tbody tr:hover > td { background: var(--hover); }
+.grid td.num-cell, .grid th.num-cell { text-align: right; }
+.grid td.num-cell { font-family: var(--mono); }
+
+.celltext {
+  display: inline-block; max-width: 46ch; overflow: hidden;
+  text-overflow: ellipsis; vertical-align: bottom;
+}
+mark { background: var(--mark); color: inherit; border-radius: 2px; padding: 0 1px; }
+/* 暗色下黄底配深色文字（mantle），保证对比度 */
+html[data-theme="dark"] mark { color: #181825; }
+.null { color: var(--muted); font-style: italic; }
+.missing { color: var(--muted); }
+.bool-true { color: var(--success); font-family: var(--mono); }
+.bool-false { color: var(--error); font-family: var(--mono); }
+.badge {
+  display: inline-flex; align-items: center; gap: 5px; border: 1px solid var(--border);
+  background: var(--code-bg); border-radius: var(--radius-s); padding: 1px 8px; font-size: 13px;
+  cursor: pointer; color: var(--primary); font-family: var(--mono); line-height: 1.5;
+  transition: border-color .15s, background-color .15s;
+}
+.badge:hover { border-color: var(--primary); background: var(--hover); }
+.badge:focus-visible { outline: none; border-color: var(--primary); box-shadow: 0 0 0 2px var(--focus-ring); }
+
+/* ── 分组展开：斑马纹按记录交替，子表行跟着所属记录 ── */
+:where(#grid.layered) > tbody > tr.odd > td { background: var(--zebra); }
+/* 子表行：底色退一档，和记录行区分开。用 id 选择器压过斑马纹和 hover */
+#grid > tbody > tr.layer-tr > td { background: var(--bg); padding: 0 10px 10px 34px; }
+.subsec {
+  border: 1px solid var(--border); border-radius: var(--radius-m); overflow: hidden;
+  background: var(--panel); margin: 4px 0 2px; min-width: 280px; max-width: fit-content;
+}
+.subcap {
+  font-size: 13px; color: var(--primary); padding: 5px 12px; font-family: var(--mono);
+  background: var(--code-bg); border-bottom: 1px solid var(--border);
+}
+table.grid.sub { font-size: 14px; }   /* 嵌套子表小一档，保留层级感 */
+.subhint { color: var(--muted); font-size: 13px; }
+
+/* 数组单元格里的子表开关："▾ n 条"，或标签后面的表格图标 */
+.sub-toggle {
+  display: inline-flex; align-items: center; gap: 2px; margin: 0; padding: 0 6px;
+  border: 1px solid transparent; border-radius: var(--radius-s); background: transparent;
+  font: inherit; font-size: 13px; line-height: 20px; color: var(--muted); cursor: pointer;
+  transition: border-color .15s, color .15s, background-color .15s;
+}
+.sub-toggle:hover, .sub-toggle:focus-visible { color: var(--primary); border-color: var(--border); background: var(--hover); }
+.sub-toggle-arrow { font-size: 10px; }
+.sub-toggle-icon { padding: 0 4px; vertical-align: bottom; }
+
+/* 短数组的标签：一行放得下就直接显示；放不下时整体省略——行高保持统一，窗口化才不会错位 */
+.chips { display: inline-block; max-width: 42ch; overflow: hidden; text-overflow: ellipsis; vertical-align: bottom; white-space: nowrap; }
+.chip {
+  display: inline-block; margin: 0 3px 2px 0; padding: 0 7px; border: 1px solid var(--border);
+  border-radius: 999px; background: var(--code-bg); font-size: 12px; line-height: 18px;
+}
+
+/* ── 单元格选区与复制 ── */
+td.cell-sel {
+  background: var(--sel-bg) !important;
+  box-shadow: inset 0 0 0 1px var(--primary);
+}
+
+/* ── 空状态 ── */
+.empty {
+  position: absolute; inset: 0; display: flex; flex-direction: column;
+  align-items: center; justify-content: center; gap: 8px; color: var(--muted);
+  padding: 20px; text-align: center;
+}
+.empty[hidden] { display: none; }
+.empty-icon { font-family: var(--mono); font-size: 34px; opacity: .45; }
+.empty-title { font-size: 14px; color: var(--text); font-weight: 600; }
+.empty-sub { font-size: 12px; }

@@ -1,0 +1,54 @@
+/* 设计 token：字体、亮色（Catppuccin Latte）与暗色（Mocha）的全部颜色变量、圆角、阴影。 */
+
+/* 本地字体：JetBrains Mono（OFL 开源协议，Latin 子集），缺失字符自动逐字回退系统字体。
+   Medium 覆盖 500–700 字重，避免浏览器合成假粗体导致小字号发虚。 */
+@font-face {
+  font-family: "JetBrains Mono";
+  src: url("../assets/JetBrainsMono-Regular.woff2") format("woff2");
+  font-weight: 400;
+  font-style: normal;
+  font-display: swap;
+}
+@font-face {
+  font-family: "JetBrains Mono";
+  src: url("../assets/JetBrainsMono-Medium.woff2") format("woff2");
+  font-weight: 500 700;
+  font-style: normal;
+  font-display: swap;
+}
+
+/* 配色：Catppuccin 官方色板（catppuccin.com/palette）——亮色 = Latte，暗色 = Mocha。
+   与 Sublime 的 JSON 着色规则一一对应：键名=blue、键名引号=overlay2、冒号=teal、
+   字符串=green、数字/布尔/null=peach、括号逗号=overlay2。
+   层次：外壳（顶栏/状态栏）最深 → 内容（编辑区/表格）→ 表头与凹槽再深一档。 */
+:root {
+  --bg: #e6e9ef; --panel: #eff1f5; --border: #ccd0da; --text: #4c4f69;
+  --muted: #6c6f85; --primary: #1e66f5; --primary-hover: #1857cc; --thead-bg: #e6e9ef;
+  --hover: #dbe4f6; --zebra: #e6e9ef; --mark: #df8e1d;   /* mark = Latte yellow（Sublime find_highlight） */
+  --error: #d20f39; --error-bg: #ecdee6; --success: #40a02b;
+  --success-soft: rgba(64, 160, 43, .16); --error-soft: rgba(210, 15, 57, .14);
+  --focus-ring: rgba(30, 102, 245, .25);
+  --selection: rgba(30, 102, 245, .25); --sel-bg: rgba(30, 102, 245, .16);
+  --scrollbar-thumb: #bcc0cc; --scrollbar-thumb-hover: #acb0be;
+  --code-bg: #e6e9ef;
+  --shadow: 0 4px 12px rgba(76, 79, 105, .08), 0 16px 40px rgba(76, 79, 105, .14);
+  --mono: "JetBrains Mono", ui-monospace, SFMono-Regular, "SF Mono", Menlo, Consolas, "Liberation Mono", monospace;
+  /* 编辑器字号与行高对齐本机 Sublime：font_size 15 + line_padding 4/4 → 行高 26px */
+  --editor-font-size: 15px;
+  --editor-line-height: 26px;
+  --path-row-h: 28px;
+  --radius-s: 6px; --radius-m: 8px; --radius-l: 10px;
+}
+/* 暗色 = Catppuccin Mocha：内容区用 base、顶栏/状态栏等外壳用 crust，与 Sublime 的层次一致 */
+html[data-theme="dark"] {
+  --bg: #11111b; --panel: #1e1e2e; --border: #313244; --text: #cdd6f4;
+  --muted: #a6adc8; --primary: #89b4fa; --primary-hover: #a8c6fb; --thead-bg: #181825;
+  --hover: #292d42; --zebra: #232435; --mark: #f9e2af;
+  --error: #f38ba8; --error-bg: #372b3f; --success: #a6e3a1;
+  --success-soft: rgba(166, 227, 161, .18); --error-soft: rgba(243, 139, 168, .18);
+  --focus-ring: rgba(137, 180, 250, .30);
+  --selection: rgba(137, 180, 250, .30); --sel-bg: rgba(137, 180, 250, .20);
+  --scrollbar-thumb: #45475a; --scrollbar-thumb-hover: #585b70;
+  --code-bg: #181825;
+  --shadow: 0 4px 12px rgba(0, 0, 0, .35), 0 16px 40px rgba(0, 0, 0, .5);
+}

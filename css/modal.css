@@ -1,0 +1,30 @@
+/* 帮助弹窗与提示条。 */
+
+/* ── 帮助弹窗 ── */
+.modal-backdrop {
+  position: fixed; inset: 0; background: rgba(17, 17, 27, .5); z-index: 2000;
+  display: flex; align-items: center; justify-content: center; padding: 20px;
+  -webkit-backdrop-filter: blur(3px); backdrop-filter: blur(3px);
+}
+.modal-backdrop[hidden] { display: none; }
+/* 弹窗本身可获得焦点（打开时停在这里）；不画焦点框 */
+.modal:focus { outline: none; }
+.modal {
+  background: var(--panel); border: 1px solid var(--border); border-radius: 12px;
+  width: min(560px, 94vw); max-height: 80vh; overflow: auto; padding: 22px 24px;
+}
+.modal h3 { margin: 0 0 8px; font-size: 15px; }
+.modal section + section { margin-top: 12px; }
+.modal h4 { margin: 0 0 2px; font-size: 13px; font-weight: 600; color: var(--primary); }
+.modal ul { margin: 0; padding-left: 18px; line-height: 1.8; font-size: 13px; color: var(--text); }
+.modal ul li b { color: var(--primary); font-weight: 600; }
+.modal-foot { display: flex; justify-content: flex-end; margin-top: 16px; }
+
+/* ── Toast ── */
+#toast {
+  position: fixed; left: 50%; bottom: 30px; transform: translateX(-50%) translateY(10px);
+  background: var(--text); color: var(--bg); padding: 8px 18px; border-radius: var(--radius-m);
+  font-size: 13px; opacity: 0; pointer-events: none; transition: all .18s; z-index: 3000;
+  box-shadow: var(--shadow);
+}
+#toast.show { opacity: 1; transform: translateX(-50%); }

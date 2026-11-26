@@ -1,0 +1,59 @@
+/* 浮层：数据弹层、菜单项、列筛选面板。 */
+
+/* ── 浮层（嵌套展开 / 列菜单） ── */
+.popover {
+  position: fixed; z-index: 1000; background: var(--panel); border: 1px solid var(--border);
+  border-radius: var(--radius-l); box-shadow: var(--shadow); max-width: min(620px, 92vw);
+  max-height: 62vh; display: flex; flex-direction: column; overflow: hidden;
+}
+.popover-head {
+  display: flex; align-items: center; gap: 14px; padding: 8px 8px 8px 14px;
+  border-bottom: 1px solid var(--border); flex: none;
+}
+.popover-head .ptitle {
+  font-weight: 600; font-size: 13px; overflow: hidden; text-overflow: ellipsis;
+  white-space: nowrap; font-family: var(--mono);
+}
+.pclose {
+  border: none; background: transparent; color: var(--muted); cursor: pointer; font-size: 12px;
+  width: 22px; height: 22px; border-radius: var(--radius-s); flex: none;
+}
+.pclose:hover { background: var(--code-bg); color: var(--text); }
+.popover-body { overflow: auto; }
+.menu-actions { display: flex; gap: 8px; padding: 8px 14px; border-bottom: 1px solid var(--border); }
+.menu-actions button {
+  border: none; background: transparent; color: var(--primary); cursor: pointer;
+  font-size: 12px; padding: 2px 4px;
+}
+.menu-item {
+  display: flex; align-items: center; gap: 8px; padding: 6px 14px; font-size: 13px;
+  cursor: pointer; white-space: nowrap;
+}
+/* 菜单项既可能是 <label>（勾选一个值），也可能是 <button>（执行一个动作） */
+button.menu-item { width: 100%; border: 0; background: transparent; font: inherit; color: var(--text); text-align: left; }
+.menu-item:hover { background: var(--hover); }
+button.menu-item:hover { color: var(--primary); }
+.menu-item input { accent-color: var(--primary); margin: 0; }
+.menu-item .mono { max-width: 40ch; overflow: hidden; text-overflow: ellipsis; }
+.menu-hint { margin-left: auto; padding-left: 28px; color: var(--muted); font-size: 12px; }
+
+/* ── 列筛选面板 ── */
+.filter-box { display: flex; flex-direction: column; gap: 6px; padding: 10px 10px 6px; width: min(300px, 72vw); }
+/* 只作用于两个文本输入框；不能写成 .filter-box input，否则下方值列表的复选框会被 width:100% 拉满整行 */
+.filter-box input[type=text] {
+  border: 1px solid var(--border); border-radius: var(--radius-s); background: var(--code-bg);
+  color: var(--text); font-size: 12px; padding: 5px 8px; outline: none; width: 100%;
+}
+.filter-box input[type=text]:focus { border-color: var(--primary); }
+.filter-list { overflow: auto; max-height: 40vh; }
+/* 复选框与上方输入框内的文本左边缘对齐：19px 目标位置 = filter-box 的 10px 内边距 + 此处 9px */
+.filter-list .menu-item { padding: 5px 10px 5px 9px; }
+.filter-list .menu-item .mono { flex: 1 1 auto; min-width: 0; max-width: none; }
+.filter-list .vcount { flex: none; color: var(--muted); font-size: 11px; font-family: var(--mono); }
+.filter-count { margin-left: auto; color: var(--muted); font-size: 11px; align-self: center; }
+.filter-tip {
+  padding: 6px 14px; border-top: 1px solid var(--border); color: var(--muted);
+  font-size: 12px; line-height: 1.5;
+}
+/* 弹层里"对象键值表"的键名列 */
+.popover .kv-key { color: var(--muted); }

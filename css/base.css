@@ -1,0 +1,70 @@
+/* 基础样式：盒模型、滚动条、键盘焦点环、正文、通用控件（按钮、开关）。 */
+
+* { box-sizing: border-box; }
+
+/* ── 主题化细滚动条（WebKit + Firefox） ── */
+* { scrollbar-width: thin; scrollbar-color: var(--scrollbar-thumb) transparent; }
+::-webkit-scrollbar { width: 10px; height: 10px; }
+::-webkit-scrollbar-track { background: transparent; }
+::-webkit-scrollbar-thumb {
+  background: var(--scrollbar-thumb);
+  border: 2px solid transparent;
+  background-clip: content-box;
+  border-radius: var(--radius-s);
+}
+::-webkit-scrollbar-thumb:hover { background-color: var(--scrollbar-thumb-hover); }
+::-webkit-scrollbar-corner { background: transparent; }
+
+/* ── 键盘焦点环：主色柔和外环，不挤压布局 ── */
+.btn:focus-visible, .icon-btn:focus-visible, .pane-action:focus-visible,
+.fold-toggle:focus-visible, .pclose:focus-visible, .menu-actions button:focus-visible, .menu-item:focus-visible,
+.search-box:focus-within { box-shadow: 0 0 0 3px var(--focus-ring); }
+.switch:focus-visible { box-shadow: 0 0 0 3px var(--focus-ring); }
+html, body { height: 100%; }
+body {
+  margin: 0; display: flex; flex-direction: column;
+  font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", "PingFang SC", "Hiragino Sans GB", "Microsoft YaHei", sans-serif;
+  font-size: 13px; background: var(--bg); color: var(--text);
+  -webkit-font-smoothing: antialiased; -moz-osx-font-smoothing: grayscale;
+  text-rendering: optimizeLegibility;
+}
+.mono { font-family: var(--mono); }
+/* 等宽区域统一关闭连字：编辑器保证所见即所得，表格避免 => / -> 被替换成箭头 */
+.mono, .editor-gutter, #hl, #jsonInput, td.num-cell, .bool-true, .bool-false,
+.badge, .subcap, .popover-head .ptitle, .grid thead .path-row th {
+  font-variant-ligatures: none;
+  font-feature-settings: "liga" 0, "calt" 0;
+}
+.spacer { flex: 1; }
+
+/* 图标：内联 SVG，通过 <use href="#i-…"> 引用页面顶部的符号 */
+.icon { flex: none; }
+
+.btn {
+  display: inline-flex; align-items: center; gap: 5px;
+  border: 1px solid var(--border); background: var(--panel); color: var(--text);
+  border-radius: var(--radius-s); padding: 5px 12px; font-size: 13px; cursor: pointer; line-height: 1.4;
+  white-space: nowrap;
+  transition: border-color .15s, color .15s, background-color .15s;
+}
+.btn:hover { border-color: var(--primary); color: var(--primary); background: var(--hover); }
+.btn.primary { background: var(--primary); border-color: var(--primary); color: #fff; font-weight: 500; }
+.btn.primary:hover { background: var(--primary-hover); border-color: var(--primary-hover); }
+/* 暗色下柔和蓝底配白字对比不足，改用深色文字（crust），与 Catppuccin 惯例一致 */
+html[data-theme="dark"] .btn.primary { color: #11111b; }
+.btn[hidden] { display: none; }
+.auto-wrap {
+  display: flex; align-items: center; gap: 6px; font-size: 13px; color: var(--muted);
+  user-select: none; white-space: nowrap;
+}
+.switch {
+  appearance: none; -webkit-appearance: none; width: 34px; height: 18px; border-radius: 9px;
+  background: var(--border); position: relative; cursor: pointer; transition: background .15s;
+  margin: 0; flex: none;
+}
+.switch::after {
+  content: ""; position: absolute; top: 2px; left: 2px; width: 14px; height: 14px;
+  border-radius: 50%; background: #fff; transition: left .15s; box-shadow: 0 1px 2px rgba(0,0,0,.25);
+}
+.switch:checked { background: var(--primary); }
+.switch:checked::after { left: 18px; }
