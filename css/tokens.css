@@ -29,6 +29,9 @@
   --success-soft: rgba(64, 160, 43, .16); --error-soft: rgba(210, 15, 57, .14);
   --focus-ring: rgba(30, 102, 245, .25);
   --selection: rgba(30, 102, 245, .25); --sel-bg: rgba(30, 102, 245, .16);
+  --table-action-text: #184cad; --table-action-border: #547bc8;
+  --table-action-bg: #e0eafe; --table-action-hover: #cdddfd;
+  --table-action-solid: #1857cc; --table-action-solid-hover: #1447a8; --table-action-on-solid: #fff;
   --scrollbar-thumb: #bcc0cc; --scrollbar-thumb-hover: #acb0be;
   --code-bg: #e6e9ef;
   --shadow: 0 4px 12px rgba(76, 79, 105, .08), 0 16px 40px rgba(76, 79, 105, .14);
@@ -48,6 +51,9 @@ html[data-theme="dark"] {
   --success-soft: rgba(166, 227, 161, .18); --error-soft: rgba(243, 139, 168, .18);
   --focus-ring: rgba(137, 180, 250, .30);
   --selection: rgba(137, 180, 250, .30); --sel-bg: rgba(137, 180, 250, .20);
+  --table-action-text: #b4ceff; --table-action-border: #6281bd;
+  --table-action-bg: #252f49; --table-action-hover: #34456b;
+  --table-action-solid: #89b4fa; --table-action-solid-hover: #aac8fb; --table-action-on-solid: #11111b;
   --scrollbar-thumb: #45475a; --scrollbar-thumb-hover: #585b70;
   --code-bg: #181825;
   --shadow: 0 4px 12px rgba(0, 0, 0, .35), 0 16px 40px rgba(0, 0, 0, .5);

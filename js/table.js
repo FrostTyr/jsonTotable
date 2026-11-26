@@ -128,19 +128,19 @@
     if (again) again.focus();
   }
 
-  /* 数组单元格：条数开关（或标签 + 开关） */
+  /* 数组单元格的内容：条数开关（或标签 + 开关）。 */
   function arrayCellHTML(v, key, path) {
     const chips = isChipList(v) && !hasSubFilter(path);
     const open = state.subOpen.has(key);
     const attrs = `data-sub-key="${esc(key)}" data-chips="${chips ? 1 : 0}" aria-expanded="${open}"`;
     const title = open ? '收起子表格' : '展开为子表格';
     if (!chips) {
-      return `<td data-copy="${esc(cellText(v))}"><button class="sub-toggle" ${attrs} title="${title}">` +
-        `<span class="sub-toggle-arrow">${open ? '▾' : '▸'}</span>${subCapText(v, path)}</button></td>`;
+      return `<button class="sub-toggle" ${attrs} title="${title}">` +
+        `<span class="sub-toggle-arrow">${open ? '▾' : '▸'}</span>${subCapText(v, path)}</button>`;
     }
-    return `<td data-copy="${esc(cellText(v))}"><span class="chips">` +
+    return '<span class="chips">' +
       v.map(x => `<span class="chip">${esc(cellText(x))}</span>`).join('') + '</span>' +
-      `<button class="sub-toggle sub-toggle-icon" ${attrs} title="${title}"><svg class="icon" width="13" height="13" aria-hidden="true"><use href="#i-table"></use></svg></button></td>`;
+      `<button class="sub-toggle sub-toggle-icon" ${attrs} title="${title}"><svg class="icon" width="13" height="13" aria-hidden="true"><use href="#i-table"></use></svg></button>`;
   }
 
   /* 分组展开模式的主表与子表：对象只剩空对象标记，数组指向行下方的子表。
@@ -391,7 +391,7 @@
       const cls = [numCols.has(c) && 'num-cell', sorted && 'sorted'].filter(Boolean).join(' ');
       // 排序入口是真正的按钮：键盘可以聚焦，回车 / 空格触发点击，再冒泡到 th 上的委托处理
       html += `<th${cls ? ` class="${cls}"` : ''} data-col="${esc(c)}" title="${esc(c)}" aria-sort="${sorted ? (state.sort.dir === 1 ? 'ascending' : 'descending') : 'none'}">` +
-        `<button class="th-sort">${esc(columnLabel(c))}${arrow}</button>` +
+        `<button class="th-sort"><span class="th-label">${esc(columnLabel(c))}</span>${arrow}</button>` +
         `<button class="th-filter${active}" data-filter-col="${esc(c)}" title="按此列筛选" aria-label="按此列筛选">${FUNNEL_SVG}</button></th>`;
     }
     html += '</tr></thead>';

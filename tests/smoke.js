@@ -268,6 +268,7 @@
       eq([...document.querySelectorAll('#grid .chip')].map(x => x.textContent).join(','), 'FBA,加急', '标签');
       eq(document.querySelectorAll('#grid .subsec').length, 0, '短数组默认不占子表格');
       const toggle = document.querySelector('#grid .sub-toggle[data-chips="1"]');
+      eq(toggle.closest('td').cellIndex, 2, '短数组的按钮与列头对齐');
       eq(toggle.getAttribute('aria-expanded'), 'false', '开关初始为收起');
       toggle.click();
       eq(document.querySelectorAll('#grid .subsec').length, 1, '点图标后应展开');
@@ -284,6 +285,7 @@
       eq(rowsShown(), 2, '初次转换只显示两条主表记录');
       eq(document.querySelectorAll('#grid .subsec').length, 0, '所有子表初始收起');
       const toggle = () => document.querySelector('#grid > tbody > tr.rec .sub-toggle');
+      eq(toggle().closest('td').cellIndex, 1, '对象数组的按钮与列头对齐');
       eq(toggle().getAttribute('aria-expanded'), 'false', '第一行展开按钮初始收起');
       toggle().click();
       eq(document.querySelectorAll('#grid .subsec').length, 1, '只展开当前行的一层');
