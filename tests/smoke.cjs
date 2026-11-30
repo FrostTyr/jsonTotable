@@ -103,7 +103,7 @@ const KEYS = { ArrowRight: 39, ArrowLeft: 37, Enter: 13, Escape: 27 };
       verdict = await evaluate('document.documentElement.dataset.smoke || ""').catch(() => '');
     }
     if (!verdict) throw new Error('60 秒内没有拿到测试结果：页面可能没有加载完整，或脚本出错了');
-    const inPageFailed = (await evaluate('(document.getElementById("smokeLog").textContent.match(/FAIL/g) || []).length'));
+    const inPageFailed = await evaluate('(document.getElementById("smokeLog").textContent.match(/^  FAIL  /gm) || []).length');
     failed += inPageFailed;
     console.log(await evaluate('document.getElementById("smokeLog").textContent'));
     // 结果框留着会挡住后面的鼠标操作，记下结果后收起

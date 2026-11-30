@@ -23,9 +23,17 @@
       ta.style.cssText = 'position:fixed;opacity:0';
       document.body.appendChild(ta);
       ta.select();
+      // textarea 的 value 会规范化换行，剪贴板应使用原始文本。
+      const writeClipboard = e => {
+        if (!e.clipboardData) return;
+        e.clipboardData.setData('text/plain', text);
+        e.preventDefault();
+      };
+      document.addEventListener('copy', writeClipboard);
       // execCommand 失败时返回 false，并不会抛异常——必须看返回值，否则失败也提示"已复制"
       let ok = false;
       try { ok = document.execCommand('copy'); } catch (e) { ok = false; }
+      document.removeEventListener('copy', writeClipboard);
       ta.remove();
       toast(ok ? okMsg : '复制失败，请手动复制');
     };

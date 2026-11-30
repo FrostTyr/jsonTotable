@@ -149,12 +149,22 @@ test('cellText / searchText：复制与搜索用的文本', () => {
   assert.equal(C.searchText(false), 'false');
 });
 
+test('formatTsvCell：只包裹含分隔符、换行或引号的字段，双引号成对转义', () => {
+  assert.equal(C.formatTsvCell(''), '');
+  assert.equal(C.formatTsvCell('中文 42'), '中文 42');
+  assert.equal(C.formatTsvCell('a\tb'), '"a\tb"');
+  assert.equal(C.formatTsvCell('a\rb'), '"a\rb"');
+  assert.equal(C.formatTsvCell('a\r\nb\n"c"'), '"a\r\nb\n""c"""');
+});
+
 test('uniqueValues：去重并计数，缺失值排最后、单独标识', () => {
   const rows = [{ c: 'b' }, { c: 'a' }, { c: 'b' }, { c: '' }, {}, { c: 'a' }];
   const list = C.uniqueValues(rows, 'c');
   assert.deepEqual(plain(list.map(u => [u.label, u.count, u.isMissing])), [['""', 1, false], ['a', 2, false], ['b', 2, false], ['— 缺失', 1, true]]);
   assert.equal(list[3].key, C.MISSING_KEY, '缺失值用专门的 key，和空字符串区分开');
   assert.notEqual(C.filterKey(undefined), C.filterKey(''));
+  const collision = C.uniqueValues([{}, { c: '\u0000missing' }], 'c');
+  assert.deepEqual(plain(collision.map(entry => [entry.label, entry.isMissing])), [['\u0000missing', false], ['— 缺失', true]]);
 });
 
 test('resolvePath：沿路径取值，中途遇到 null / undefined 返回 undefined', () => {

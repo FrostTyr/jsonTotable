@@ -183,12 +183,17 @@
   /* 排序比较器只建一次：带选项的 localeCompare 每次调用都会新建 Intl.Collator，大表排序慢二十倍以上 */
   const COLLATOR = new Intl.Collator('zh-Hans-CN', { numeric: true, sensitivity: 'base' });
 
+  function sortKey(value) {
+    return isObj(value) || Array.isArray(value) ? JSON.stringify(value) : value;
+  }
+
+  function compareSortKeys(a, b) {
+    if (typeof a === 'number' && typeof b === 'number') return a - b;
+    return COLLATOR.compare(String(a), String(b));
+  }
+
   function cmpValues(a, b) {
-    let x = a, y = b;
-    if (isObj(x) || Array.isArray(x)) x = JSON.stringify(x);
-    if (isObj(y) || Array.isArray(y)) y = JSON.stringify(y);
-    if (typeof x === 'number' && typeof y === 'number') return x - y;
-    return COLLATOR.compare(String(x), String(y));
+    return compareSortKeys(sortKey(a), sortKey(b));
   }
 
   function cellText(v) {
@@ -198,8 +203,12 @@
     return String(v);
   }
 
+  function formatTsvCell(text) {
+    return /[\t\r\n"]/.test(text) ? '"' + text.replace(/"/g, '""') + '"' : text;
+  }
+
   /* ── 按列筛选 ── */
-  const MISSING_KEY = '\u0000missing';   // 缺失值的归一 key，与空字符串 "" 区分
+  const MISSING_KEY = Symbol('missing');   // 与任何实际 JSON 字符串区分
 
   function filterKey(v) {
     if (v === undefined) return MISSING_KEY;
@@ -241,7 +250,8 @@
 
   JT.core = {
     isObj, esc, highlight, highlightJson, flattenInto, flattenRow, normalizeRows, buildColumns, inspectNestedArrays,
-    deriveAll, columnLabel, pathHeaderHTML, hasPathHeader, errorLocation, describeError, searchText, cmpValues, cellText,
+    deriveAll, columnLabel, pathHeaderHTML, hasPathHeader, errorLocation, describeError, searchText, cmpValues, sortKey,
+    compareSortKeys, cellText, formatTsvCell,
     filterKey, MISSING_KEY, uniqueValues, resolvePath,
   };
 

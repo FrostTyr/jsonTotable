@@ -4,6 +4,7 @@
   'use strict';
 
   const { copyText } = JT.ui;
+  const { formatTsvCell } = JT.core;
 
   const selState = { table: null, r1: 0, c1: 0, r2: 0, c2: 0, dragging: false, active: false };
 
@@ -47,7 +48,7 @@
     if (windowed) {
       for (let row = lo; row <= hi; row++) {
         const cells = [];
-        for (let c = clo; c <= chi; c++) cells.push(windowed.copyCell(row, c));
+        for (let c = clo; c <= chi; c++) cells.push(formatTsvCell(windowed.copyCell(row, c)));
         lines.push(cells.join('\t'));
       }
       return lines.join('\n');
@@ -55,7 +56,7 @@
     for (const tr of table.rows) {
       if (tr.rowIndex < lo || tr.rowIndex > hi || tr.classList.contains('layer-tr')) continue;
       const cells = [];
-      for (let c = clo; c <= chi; c++) cells.push(tr.cells[c] ? (tr.cells[c].dataset.copy || '') : '');
+      for (let c = clo; c <= chi; c++) cells.push(formatTsvCell(tr.cells[c]?.dataset.copy ?? ''));
       lines.push(cells.join('\t'));
     }
     return lines.join('\n');
@@ -114,7 +115,7 @@
 
     // 双击单元格 → 复制其内容
     document.addEventListener('dblclick', e => {
-      if (e.target.closest && e.target.closest('.badge')) return;   // 徽标保持弹层行为
+      if (e.target.closest?.('.badge, .sub-toggle')) return;
       const td = e.target.closest ? e.target.closest('td[data-copy]') : null;
       if (!td) return;
       copyText(td.dataset.copy, '已复制单元格内容');

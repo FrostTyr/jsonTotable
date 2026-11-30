@@ -1,13 +1,18 @@
 /* JSON 编辑器：行号栏、高亮层、输入框、折叠、语法配色。 */
 
 /* ── JSON 编辑器：textarea + 高亮层叠加 ── */
-.editor { position: relative; flex: 1; min-height: 0; display: flex; overflow: hidden; }
+.editor {
+  --gutter-number-width: calc(var(--gutter-digits, 3) * 1ch);
+  /* 预留折叠按钮、间距、右侧留白和边框。 */
+  --gutter-width: max(52px, calc(var(--gutter-number-width) + 24px));
+  position: relative; flex: 1; min-height: 0; display: flex; overflow: hidden;
+}
 .editor-gutter {
-  position: absolute; inset: 0 auto 0 0; z-index: 3; width: 52px; overflow: hidden;
+  position: absolute; inset: 0 auto 0 0; z-index: 3; width: var(--gutter-width); overflow: hidden;
   background: var(--code-bg); border-right: 1px solid var(--border); color: var(--muted);
   user-select: none; font-family: var(--mono); font-size: var(--editor-font-size); line-height: var(--editor-line-height);
 }
-#gutterInner { padding: 12px 5px 12px 0; min-width: 52px; }
+#gutterInner { padding: 12px 5px 12px 0; }
 .gutter-line, #hl .code-line { height: var(--editor-line-height); line-height: var(--editor-line-height); white-space: pre; }
 #hl .code-line { display: block; }
 .gutter-line { display: flex; align-items: center; justify-content: flex-end; gap: 2px; }
@@ -17,25 +22,27 @@
   font: inherit; font-size: 14px; font-weight: 700; line-height: var(--editor-line-height); text-align: center;
 }
 .fold-toggle:hover { color: var(--primary); background: var(--hover); }
-.line-num { min-width: 24px; text-align: right; }
+.line-num { flex: 0 0 var(--gutter-number-width); text-align: right; }
 /* 解析出错的那一行：行号栏里标红（表格此时保留着上一次有效结果） */
 .gutter-line.err { background: var(--error-soft); box-shadow: inset 2px 0 0 var(--error); }
 .gutter-line.err .line-num { color: var(--error); font-weight: 600; }
 #hl {
-  position: absolute; inset: 0; margin: 0; padding: 12px 14px 12px 64px; border: none;
+  position: absolute; inset: 0; margin: 0; border: none;
   font-family: var(--mono); font-size: var(--editor-font-size); line-height: var(--editor-line-height);
-  white-space: pre; overflow: hidden; pointer-events: none; color: var(--text);
+  white-space: pre; overflow: clip; pointer-events: none; color: var(--text);
   tab-size: 2; background: transparent; z-index: 0;
 }
 #hl, #jsonInput {
   /* 覆盖层与 textarea 的每个字符必须使用完全一致的字距与字形度量，否则插入光标会漂移。 */
+  padding: 12px 14px 12px calc(var(--gutter-width) + 12px);
   font-weight: 400; font-style: normal; letter-spacing: normal; word-spacing: normal;
   font-kerning: none; font-synthesis: none;
 }
 #hl code { display: block; font: inherit; will-change: transform; }
+#btnFoldAll:disabled, #btnUnfoldAll:disabled { opacity: .55; cursor: default; }
 #jsonInput {
   flex: 1; min-width: 0; min-height: 0; border: none; outline: none; resize: none;
-  padding: 12px 14px 12px 64px; font-family: var(--mono); font-size: var(--editor-font-size); line-height: var(--editor-line-height);
+  font-family: var(--mono); font-size: var(--editor-font-size); line-height: var(--editor-line-height);
   background: transparent; color: transparent; caret-color: var(--primary);
   tab-size: 2; position: relative; z-index: 1;
 }
@@ -47,27 +54,9 @@
 .editor.is-folded #hl { z-index: 1; overflow: auto; pointer-events: auto; }
 #jsonInput::placeholder { color: var(--muted); }
 #jsonInput::selection { background: var(--selection); }
-/* JSON 语法配色：与 Sublime 本地配色方案的 JSON 规则逐条对应。
-   键名=blue · 键名引号=overlay2 · 冒号=teal · 字符串=green · 数字/布尔/null=peach · 括号逗号=overlay2 */
-
-/* ── Catppuccin Latte（亮色）── */
-.j-key   { color: #1e66f5; }   /* blue    */
-.j-q     { color: #7c7f93; }   /* overlay2 —— 键名两侧引号 */
-.j-colon { color: #179299; }   /* teal    —— 冒号 */
-.j-str   { color: #40a02b; }   /* green   */
-.j-num   { color: #fe640b; }   /* peach   */
-.j-true, .j-false, .j-null { color: #fe640b; }   /* peach：常量 */
-.j-punct { color: #7c7f93; }   /* overlay2 —— 大括号 / 中括号 / 逗号 */
-
-/* ── Catppuccin Mocha（暗色）── */
-html[data-theme="dark"] .j-key   { color: #89b4fa; }
-html[data-theme="dark"] .j-q     { color: #9399b2; }
-html[data-theme="dark"] .j-colon { color: #94e2d5; }
-html[data-theme="dark"] .j-str   { color: #a6e3a1; }
-html[data-theme="dark"] .j-num   { color: #fab387; }
-html[data-theme="dark"] .j-true,
-html[data-theme="dark"] .j-false,
-html[data-theme="dark"] .j-null  { color: #fab387; }
-html[data-theme="dark"] .j-punct { color: #9399b2; }
-
 /* token 仅改变颜色，不能改变字重/斜体：否则高亮层的字宽会与 textarea 光标位置不一致。 */
+.j-key { color: var(--json-key); }
+.j-q, .j-punct { color: var(--json-delimiter); }
+.j-colon { color: var(--json-colon); }
+.j-str { color: var(--json-string); }
+.j-num, .j-true, .j-false, .j-null { color: var(--json-literal); }

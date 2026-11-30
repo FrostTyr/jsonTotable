@@ -8,18 +8,24 @@ const path = require('path');
 const vm = require('node:vm');
 
 // 按页面里的顺序加载 core → ui → store。没有 document、没有 Worker（大文档会走同步解析的兜底路径）
-const ctx = vm.createContext({ window: {}, setTimeout, clearTimeout });
-for (const f of ['core.js', 'ui.js', 'store.js']) {
-  vm.runInContext(fs.readFileSync(path.join(__dirname, '..', 'js', f), 'utf8'), ctx, { filename: f });
+function loadContext(globals = {}) {
+  const ctx = vm.createContext({ window: {}, setTimeout, clearTimeout, ...globals });
+  for (const f of ['core.js', 'ui.js', 'store.js']) {
+    vm.runInContext(fs.readFileSync(path.join(__dirname, '..', 'js', f), 'utf8'), ctx, { filename: f });
+  }
+  return ctx;
 }
-const S = ctx.window.JT.store;
+const { core: C, store: S } = loadContext().window.JT;
 const plain = x => JSON.parse(JSON.stringify(x));
 
 // 每个用例都从干净的状态开始，并记录数据层发出的事件
+let unsubscribe = [];
 function fresh() {
+  for (const stop of unsubscribe) stop();
   const events = [];
-  for (const name of ['change', 'convertStart', 'parsePending']) S.on(name, () => events.push(name));
+  unsubscribe = ['change', 'convertStart', 'parsePending'].map(name => S.on(name, () => events.push(name)));
   S.state.mode = 'layered';
+  S.state.search = '';
   S.requestConvert('');
   events.length = 0;
   return events;
@@ -34,6 +40,23 @@ test('转换：解析成功后数据、列、嵌套子表数都就位，并发�
   assert.equal(S.state.rows.length, 2);
   assert.equal(S.state.nestedTableCount, 1);
   assert.deepEqual(plain(events), ['convertStart', 'change']);
+});
+
+test('取消订阅可重复调用，同一函数的另一份订阅仍有效', () => {
+  const previous = fresh();
+  fresh();
+  let calls = 0;
+  const listener = () => { calls++; };
+  const stopFirst = S.on('change', listener), stopSecond = S.on('change', listener);
+  try {
+    stopFirst();
+    stopFirst();
+    S.requestConvert('{"x":1}');
+    assert.equal(calls, 1);
+    assert.deepEqual(previous, [], 'fresh 释放上一轮的订阅');
+  } finally {
+    stopSecond();
+  }
 });
 
 test('转换：单个对象成一行，非对象元素包成「值」列，空数组是"有数据但没有行"', () => {
@@ -136,6 +159,60 @@ test('视图计算：搜索、列筛选、排序（空值恒排最后）、隐�
   assert.equal(S.isActiveFilter({ contains: '', off: new Set() }), false, '两个条件都为空等于没有筛选');
 });
 
+test('文本包含：主表和子表均跳过缺失值，真实字符串仍匹配', () => {
+  fresh();
+  const rows = [{}, { v: 'missing' }, { v: '\u0000missing' }, { v: null }, { v: 'other' }];
+  S.requestConvert(JSON.stringify(rows));
+  const scope = ['items'];
+  const filter = { contains: '', off: new Set() };
+  S.state.colFilters.v = filter;
+  S.subFilterStore(scope).v = filter;
+  for (const term of ['missing', 'm', 'MISSING']) {
+    filter.contains = term;
+    assert.deepEqual(plain(S.filteredRowIdxs()), [1, 2]);
+    assert.deepEqual(plain(S.matchingSubIndexes(rows, scope)), [1, 2]);
+  }
+  filter.contains = '';
+  filter.off.add(C.MISSING_KEY);
+  assert.deepEqual(plain(S.filteredRowIdxs()), [1, 2, 3, 4]);
+  assert.deepEqual(plain(S.matchingSubIndexes(rows, scope)), [1, 2, 3, 4]);
+});
+
+test('视图排序：混合类型沿用比较规则，每次排序只序列化各对象或数组一次', () => {
+  const ctx = loadContext();
+  const store = ctx.window.JT.store;
+  const rows = [{ v: [10] }, { v: { a: 2 } }, { v: -2 }, { v: 10 }, { v: 'v2' },
+    { v: null }, {}, { v: 'v10' }, { v: [2] }, { v: false }, { v: -10 }, { v: { a: 2 } }];
+  store.state.mode = 'badge';
+  store.requestConvert(JSON.stringify(rows));
+  const counter = vm.runInContext(`(() => {
+    const stringify = JSON.stringify;
+    const calls = new Map();
+    JSON.stringify = value => {
+      calls.set(value, (calls.get(value) || 0) + 1);
+      return stringify(value);
+    };
+    return calls;
+  })()`, ctx);
+  for (const dir of [1, -1]) {
+    counter.clear();
+    store.state.sort = { col: 'v', dir };
+    const expected = rows.map((_, i) => i).sort((i, j) => {
+      const a = rows[i].v, b = rows[j].v;
+      if (a == null || b == null) return Number(a == null) - Number(b == null);
+      return dir * C.cmpValues(a, b);
+    });
+    assert.deepEqual(Array.from(store.currentView().idxs), expected);
+    assert.deepEqual(Array.from(counter.values()), [1, 1, 1, 1]);
+  }
+});
+
+test('TSV 转义表头和数据，保留单元格内的回车、换行和制表符', () => {
+  fresh();
+  S.requestConvert(JSON.stringify([{ '列\t"名"': 'a\rb\r\nc\n\t"d"', plain: '普通' }]));
+  assert.equal(S.buildTsv(S.currentView()), '"列\t""名"""\tplain\n"a\rb\r\nc\n\t""d"""\t普通');
+});
+
 test('子表筛选：值列表能找到嵌套在对象里、以及数组项里再嵌套的数组', () => {
   fresh();
   const text = JSON.stringify([{ o: [{ c: { d: ['p', 'q'] } }, { c: { d: ['q', 'r'] } }] }, { o: [] }]);
@@ -149,7 +226,7 @@ test('子表筛选：值列表能找到嵌套在对象里、以及数组项里�
   assert.equal(S.hasSubFilter(['o']), false, '下级的条件不算在上级头上');
   const view = S.currentView();
   const filtered = JSON.stringify([{ c: { d: ['q'] } }, { c: { d: ['q'] } }]);
-  assert.equal(S.buildTsv(view), 'o\n' + filtered + '\n[]');
+  assert.equal(S.buildTsv(view), 'o\n"' + filtered.replaceAll('"', '""') + '"\n[]');
   assert.equal(S.buildMarkdown(view), '| o |\n| --- |\n| ' + filtered + ' |\n| [] |');
   assert.equal(S.buildCsv(view), 'o\r\n"' + filtered.replaceAll('"', '""') + '"\r\n[]');
   assert.deepEqual(plain(S.state.rows[0].o[0].c.d), ['p', 'q'], '导出不改写源数据');
@@ -164,11 +241,10 @@ test('徽标子表的候选值使用原始列，直接嵌套的数组也可筛�
   const scope = ['matrix', null];
   assert.deepEqual(plain(S.subFilterBaseItems(scope, '值').map(row => row['值'])), ['x', 'y', 'z']);
   S.subFilterStore(scope)['值'] = { contains: '', off: new Set(['x']) };
-  assert.equal(S.buildTsv(S.currentView()), 'items\tmatrix\n[{"a":{"b":1}},{"a":{"b":2}},7]\t[["y"],["z"]]');
+  assert.equal(S.buildTsv(S.currentView()), 'items\tmatrix\n"[{""a"":{""b"":1}},{""a"":{""b"":2}},7]"\t"[[""y""],[""z""]]"');
 });
 
 test('没有 Worker 时，大文档走同步解析的兜底路径', () => {
-  fresh();
   const events = fresh();
   const N = 4000;
   const text = JSON.stringify(Array.from({ length: N }, (_, i) => ({ id: i, name: 'name-' + i, value: i * 1.5, flag: i % 2 === 0, tag: 't' + (i % 7) })));
@@ -177,4 +253,57 @@ test('没有 Worker 时，大文档走同步解析的兜底路径', () => {
   assert.equal(S.state.rows.length, N);
   assert.equal(S.state.columns.length, 5);
   assert.deepEqual(plain(events), ['convertStart', 'change']);
+});
+
+test('Worker 的 Blob URL 首次响应、报错、取消或构造失败时只释放一次', async () => {
+  const sources = [], revoked = [], workers = [];
+  let failToConstruct = false;
+  class Worker {
+    constructor(url) {
+      if (failToConstruct) throw new Error('Worker unavailable');
+      this.url = url;
+      this.terminated = 0;
+      workers.push(this);
+    }
+    postMessage(job) { this.job = job; }
+    terminate() { this.terminated++; }
+  }
+  const { store } = loadContext({ Worker, Blob, URL: {
+    createObjectURL(blob) { return `blob:${sources.push(blob)}`; },
+    revokeObjectURL(url) { revoked.push(url); },
+  } }).window.JT;
+  const text = JSON.stringify([{ a: 'x'.repeat(250000) }]);
+  store.requestConvert(text);
+  assert.deepEqual(revoked, [], '构造后等待首次响应');
+  const self = { postMessage: data => workers[0].onmessage({ data }) };
+  const source = await sources[0].text();
+  assert.match(source, /function workerOnMessage\(/);
+  vm.runInNewContext(source, { self });
+  self.onmessage({ data: workers[0].job });
+  assert.deepEqual(revoked, ['blob:1']);
+  assert.equal(store.state.rows[0].a.length, 250000, '拼接后的 Worker 源码可独立运行');
+  store.requestConvert(text);
+  assert.equal(workers.length, 1, '成功后复用 Worker');
+  store.cancelPendingParse();
+  assert.equal(workers[0].terminated, 1);
+  assert.deepEqual(revoked, ['blob:1']);
+
+  store.requestConvert(text);
+  assert.deepEqual(revoked, ['blob:1']);
+  workers[1].onerror();
+  workers[1].onerror();
+  assert.deepEqual(revoked, ['blob:1', 'blob:2']);
+  assert.equal(workers[1].terminated, 1);
+  assert.equal(store.state.rows[0].a.length, 250000, '异步加载失败后同步解析');
+
+  store.requestConvert(text);
+  store.cancelPendingParse();
+  workers[2].onmessage({ data: { epoch: workers[2].job.epoch } });
+  assert.deepEqual(revoked, ['blob:1', 'blob:2', 'blob:3'], '取消后迟到的消息不会重复释放');
+  assert.equal(workers[2].terminated, 1);
+
+  failToConstruct = true;
+  store.requestConvert(text);
+  assert.deepEqual(revoked, ['blob:1', 'blob:2', 'blob:3', 'blob:4']);
+  assert.equal(store.state.rows[0].a.length, 250000, '构造失败后同步解析');
 });

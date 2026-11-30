@@ -34,6 +34,8 @@
   --table-action-solid: #1857cc; --table-action-solid-hover: #1447a8; --table-action-on-solid: #fff;
   --scrollbar-thumb: #bcc0cc; --scrollbar-thumb-hover: #acb0be;
   --code-bg: #e6e9ef;
+  --json-key: #1e66f5; --json-delimiter: #7c7f93; --json-colon: #179299;
+  --json-string: #40a02b; --json-literal: #fe640b;
   --shadow: 0 4px 12px rgba(76, 79, 105, .08), 0 16px 40px rgba(76, 79, 105, .14);
   --mono: "JetBrains Mono", ui-monospace, SFMono-Regular, "SF Mono", Menlo, Consolas, "Liberation Mono", monospace;
   /* 编辑器字号与行高对齐本机 Sublime：font_size 15 + line_padding 4/4 → 行高 26px */
@@ -56,5 +58,7 @@ html[data-theme="dark"] {
   --table-action-solid: #89b4fa; --table-action-solid-hover: #aac8fb; --table-action-on-solid: #11111b;
   --scrollbar-thumb: #45475a; --scrollbar-thumb-hover: #585b70;
   --code-bg: #181825;
+  --json-key: #89b4fa; --json-delimiter: #9399b2; --json-colon: #94e2d5;
+  --json-string: #a6e3a1; --json-literal: #fab387;
   --shadow: 0 4px 12px rgba(0, 0, 0, .35), 0 16px 40px rgba(0, 0, 0, .5);
 }

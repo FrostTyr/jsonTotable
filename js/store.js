@@ -4,9 +4,8 @@
 (function (JT) {
   'use strict';
 
-  const { isObj, flattenInto, flattenRow, buildColumns, searchText, cmpValues, cellText, filterKey, describeError,
-               errorLocation, normalizeRows, deriveAll, inspectNestedArrays } = JT.core;
-  const { toast } = JT.ui;
+  const { isObj, flattenInto, flattenRow, buildColumns, searchText, sortKey, compareSortKeys, cellText, formatTsvCell,
+          filterKey, describeError, errorLocation, normalizeRows, deriveAll, inspectNestedArrays } = JT.core;
 
   const state = {
     rows: [],        // 规范化后的行（全部为对象）
@@ -33,10 +32,15 @@
   /* 数据层不碰页面：谁要转换谁把文本传进来（requestConvert / runConvert），结果通过 on() 订阅的事件通知界面。
      change        数据或错误状态已变化，需要整表重绘
      convertStart  即将开始一次转换，数据会变，失效的浮层应先关闭
-     parsePending  大文档交给 Worker 解析了，参数是字符数（界面可以先给个"正在解析"的反馈） */
-  const hooks = { change: [], convertStart: [], parsePending: [] };
-  function on(event, fn) { hooks[event].push(fn); }
-  function emit(event, ...args) { for (const fn of hooks[event]) fn(...args); }
+     parsePending  大文档交给 Worker 解析了，参数是字符数（界面可以先给个"正在解析"的反馈）
+     convertError  转换或重绘意外失败，参数是给用户的错误提示 */
+  const hooks = { change: new Set(), convertStart: new Set(), parsePending: new Set(), convertError: new Set() };
+  function on(event, fn) {
+    const listener = { fn };
+    hooks[event].add(listener);
+    return () => { hooks[event].delete(listener); };
+  }
+  function emit(event, ...args) { for (const { fn } of [...hooks[event]]) fn(...args); }
 
   /* ══════════════ 视图计算 ══════════════ */
   function effectiveRows() {
@@ -88,12 +92,10 @@
     return !!filters && Object.values(filters).some(isActiveFilter);
   }
 
-  /* 一行数据是否通过某列的筛选条件（row 为对象，col 为其键） */
-  function subKeyPass(row, col, f) {
-    const key = filterKey(Object.prototype.hasOwnProperty.call(row, col) ? row[col] : undefined);
+  function columnValuePass(value, f) {
+    const key = filterKey(value);
     if (f.off.has(key)) return false;
-    if (f.contains && !key.toLowerCase().includes(f.contains.toLowerCase())) return false;
-    return true;
+    return !f.contains || (value !== undefined && key.toLowerCase().includes(f.contains.toLowerCase()));
   }
 
   function matchingSubIndexes(items, path, excludeCol) {
@@ -101,7 +103,7 @@
     const conditions = filters ? Object.entries(filters).filter(([col, f]) => col !== excludeCol && isActiveFilter(f)) : [];
     const indexes = [];
     items.forEach((item, i) => {
-      if (conditions.every(([col, f]) => subKeyPass(item, col, f))) indexes.push(i);
+      if (conditions.every(([col, f]) => columnValuePass(Object.hasOwn(item, col) ? item[col] : undefined, f))) indexes.push(i);
     });
     return indexes;
   }
@@ -160,12 +162,7 @@
     }
     const filters = activeColFilters().filter(([c]) => c !== excludeCol);
     if (filters.length) {
-      idxs = idxs.filter(i => filters.every(([col, f]) => {
-        const key = filterKey(getVal(i, col));
-        if (f.off.has(key)) return false;
-        if (f.contains && !key.toLowerCase().includes(f.contains.toLowerCase())) return false;
-        return true;
-      }));
+      idxs = idxs.filter(i => filters.every(([col, f]) => columnValuePass(getVal(i, col), f)));
     }
     return idxs;
   }
@@ -174,17 +171,18 @@
   function currentView() {
     const cols = state.columns.filter(c => !state.hiddenCols.has(c));
     const term = state.search.trim().toLowerCase();
-    const idxs = filteredRowIdxs();
+    let idxs = filteredRowIdxs();
     if (state.sort.dir) {
       const col = state.sort.col, dir = state.sort.dir;
-      idxs.sort((i1, i2) => {
-        const a = getVal(i1, col), b = getVal(i2, col);
+      const entries = idxs.map(index => ({ index, key: sortKey(getVal(index, col)) }));
+      entries.sort(({ key: a }, { key: b }) => {
         const aN = a === undefined || a === null, bN = b === undefined || b === null;
         if (aN && bN) return 0;
         if (aN) return 1;          // 空值恒排最后，不受升降序影响
         if (bN) return -1;
-        return dir * cmpValues(a, b);
+        return dir * compareSortKeys(a, b);
       });
+      idxs = entries.map(entry => entry.index);
     }
     return { cols, idxs, term };
   }
@@ -211,7 +209,7 @@
   }
 
   function buildTsv(view) {
-    return [view.cols.join('\t'), ...exportRows(view, String, row => row.join('\t'))].join('\n');
+    return [view.cols.map(formatTsvCell).join('\t'), ...exportRows(view, formatTsvCell, row => row.join('\t'))].join('\n');
   }
 
   function buildMarkdown(view) {
@@ -251,11 +249,25 @@
       [isObj, flattenInto, flattenRow, normalizeRows, buildColumns, inspectNestedArrays, deriveAll, workerOnMessage]
         .map(fn => fn.toString()).join('\n') + '\nself.onmessage = workerOnMessage;';
     const url = URL.createObjectURL(new Blob([source], { type: 'text/javascript' }));
+    let released = false;
+    const releaseURL = () => {
+      if (released) return;
+      released = true;
+      URL.revokeObjectURL(url);
+    };
     let worker;
     try { worker = new Worker(url); }
-    finally { URL.revokeObjectURL(url); }
+    catch (error) { releaseURL(); throw error; }
+    const parse = {
+      worker,
+      terminate() {
+        releaseURL();
+        worker.terminate();
+      },
+    };
     worker.onmessage = ({ data }) => {
-      if (parseWorker !== worker || pendingParse?.epoch !== data.epoch) return;
+      releaseURL();
+      if (parseWorker !== parse || pendingParse?.epoch !== data.epoch) return;
       const { text } = pendingParse;
       pendingParse = null;
       if (data.epoch !== conversionEpoch) return;
@@ -270,9 +282,10 @@
       }
     };
     worker.onerror = () => {
-      if (parseWorker !== worker) return;
+      releaseURL();
+      if (parseWorker !== parse) return;
       const job = pendingParse;
-      worker.terminate();
+      parse.terminate();
       pendingParse = null;
       // Worker 不可用时保留同步转换路径；常见浏览器均支持 Blob Worker。
       parseWorker = null;
@@ -280,7 +293,7 @@
       try { parseSynchronously(job.text); }
       catch (error) { finishConversionFailure(error); }
     };
-    return worker;
+    return parse;
   }
 
   function cancelPendingParse(onlyAutomatic = false) {
@@ -295,7 +308,7 @@
     try {
       parseWorker ??= createParseWorker();
       pendingParse = { text, epoch, automatic };
-      parseWorker.postMessage({ text, epoch, mode: state.mode });
+      parseWorker.worker.postMessage({ text, epoch, mode: state.mode });
       return true;
     } catch (error) {
       cancelPendingParse();
@@ -343,7 +356,7 @@
     state.errorLine = state.errorPos = null;
     resetSortAndCols();
     emit('change');
-    toast(msg);
+    emit('convertError', msg);
   }
 
   /* 用户主动触发（按钮 / 示例 / 格式化 / 清空 / 拖入 / 开关）：作废进行中的解析，开一个新任务。

@@ -8,8 +8,8 @@
   const { nextEpoch, requestConvert, runConvert, cancelPendingParse, resetSortAndCols, recomputeDerived, buildTsv,
                buildMarkdown, buildCsv, currentView } = JT.store;
   const { $, toast, copyText } = JT.ui;
-  const { HL_VIRTUAL_LIMIT } = JT.editor;
-  const { render, updateStatus, updateFooters, refresh } = JT.table;
+  const { usesHighlightWindow } = JT.editor;
+  const { render, setStatus, updateStatus, updateEditorFooter, updateFooters, refresh } = JT.table;
   const { closeAllPopovers, closeTopPopover } = JT.popover;
   const { clearSelection } = JT.selection;
 
@@ -21,11 +21,6 @@
     clearTimeout(convertTimer);
     convertTimer = null;
     return pending;
-  }
-
-  function setStatus(text, isError) {
-    $('status').className = 'status' + (isError ? ' error' : '');
-    $('statusText').textContent = text;
   }
 
   // 各模块的事件绑定。顺序与拆分前一致：框选的监听先于浮层的，Esc 的监听在它们之后
@@ -40,8 +35,10 @@
     closeAllPopovers(false);
   });
   JT.store.on('parsePending', n => setStatus('正在解析 ' + n.toLocaleString() + ' 字符…'));
+  JT.store.on('convertError', toast);
 
   document.addEventListener('keydown', e => {
+    if (e.key === 'Tab' && !$('helpModal').hidden) trapHelpTab(e);
     if (e.key === 'Escape') {
       clearSelection();
       if (!$('helpModal').hidden) { closeHelp(); return; }
@@ -53,6 +50,11 @@
   $('status').addEventListener('click', () => {
     if ($('status').classList.contains('jump')) JT.editor.jumpToError();
   });
+  $('status').addEventListener('keydown', e => {
+    if (!e.currentTarget.classList.contains('jump') || (e.key !== 'Enter' && e.key !== ' ')) return;
+    e.preventDefault();
+    e.currentTarget.click();
+  });
 
   // 输入：防抖自动转换 + 字符统计
   $('jsonInput').addEventListener('input', () => {
@@ -60,19 +62,19 @@
     cancelConvertTimer();
     cancelPendingParse();
     // 统计/高亮出错也不能中断后续转换，否则粘贴后毫无反应且无从查起
-    try { updateFooters(); }
+    try { updateEditorFooter(); }
     catch (e) {
       const msg = '界面刷新出错：' + (e && e.message ? e.message : e);
-      setStatus(msg, true);
+      setStatus(msg, 'error');
       toast(msg);
     }
     if (!state.autoConvert) return;
     // 大文档解析 + 渲染更重，防抖放宽，避免连续输入时反复触发
-    const len = $('jsonInput').value.length;
-    const big = len > HL_VIRTUAL_LIMIT;
+    const text = $('jsonInput').value;
+    const big = usesHighlightWindow(text);
     if (big) {
       // 先给反馈：文本已就绪、表格稍后，避免大文档粘贴时看起来"没反应"
-      setStatus('正在解析 ' + len.toLocaleString() + ' 字符…');
+      setStatus('正在解析 ' + text.length.toLocaleString() + ' 字符…');
     }
     // 防抖到点才读取输入框：期间又有输入的话 epoch 已经变了，这次回调会被直接丢弃
     convertTimer = setTimeout(() => runConvert(epoch, $('jsonInput').value, true), big ? 500 : 300);
@@ -155,7 +157,7 @@
     if (!text.trim()) return;
     try {
       $('jsonInput').value = JSON.stringify(JSON.parse(text), null, 2);
-      if (state.autoConvert) requestConvert($('jsonInput').value, true); else updateFooters();
+      if (state.autoConvert) requestConvert($('jsonInput').value, true); else updateEditorFooter();
     } catch (e) {
       toast('JSON 有误，无法格式化：' + describeError(e, text));
     }
@@ -231,6 +233,17 @@
     $('helpModal').hidden = true;
     if (helpReturnFocus) helpReturnFocus.focus();
   }
+  function trapHelpTab(e) {
+    const dialog = $('helpModal').querySelector('.modal');
+    const focusable = [...dialog.querySelectorAll('button, a[href], input, select, textarea, [tabindex]')]
+      .filter(el => el.tabIndex >= 0 && !el.matches(':disabled') && el.getClientRects().length);
+    const active = document.activeElement;
+    const first = focusable[0], last = focusable[focusable.length - 1];
+    if (!focusable.includes(active) || active === (e.shiftKey ? first : last)) {
+      e.preventDefault();
+      (e.shiftKey ? last || dialog : first || dialog).focus();
+    }
+  }
   $('btnHelp').addEventListener('click', openHelp);
   $('btnHelpClose').addEventListener('click', closeHelp);
   $('helpModal').addEventListener('click', e => {
@@ -282,7 +295,9 @@
   (() => {
     const pane = $('paneLeft'), input = $('jsonInput');
     pane.addEventListener('dragover', e => { e.preventDefault(); pane.classList.add('dragover'); });
-    pane.addEventListener('dragleave', () => pane.classList.remove('dragover'));
+    pane.addEventListener('dragleave', e => {
+      if (!(e.relatedTarget instanceof Node) || !pane.contains(e.relatedTarget)) pane.classList.remove('dragover');
+    });
     pane.addEventListener('drop', e => {
       e.preventDefault();
       pane.classList.remove('dragover');
@@ -294,10 +309,11 @@
         if (state.autoConvert) requestConvert(input.value, true);
         else {
           if (cancelPendingParse()) updateStatus();
-          updateFooters();
+          updateEditorFooter();
         }
         toast(`已载入 ${file.name}`);
       };
+      reader.onerror = () => toast(`无法读取 ${file.name}`);
       reader.readAsText(file);
     });
   })();

@@ -3,12 +3,13 @@
 (function (JT) {
   'use strict';
 
-  const { esc, isObj, uniqueValues, columnLabel, resolvePath } = JT.core;
+  const { esc, isObj, uniqueValues, columnLabel, resolvePath, cellText } = JT.core;
   const state = JT.store.state;
   const { effectiveRows, filteredRowIdxs, activeColFilters, activeSubFilters, subFilterStore, resetFilters,
                subItemsWrapped, matchingSubIndexes, subFilterBaseItems } = JT.store;
   const { $, toast } = JT.ui;
-  const { refresh, updateFooters, renderCellSub, subFunnelHTML } = JT.table;
+  const { refresh, updateFooters, renderCellSub, subFunnelHTML, virtualColumns, TW_MIN,
+          twRegister, twActivate, twDeactivate, twRefresh, twSchedule } = JT.table;
 
   /* 浮层栈：每个浮层一条记录，后打开的排在后面（嵌套时叠在上一层之上）。
      el          浮层根元素
@@ -69,17 +70,17 @@
       const qEl = body.querySelector('.filter-q');
       const listEl = body.querySelector('.filter-list');
       const countEl = body.querySelector('.filter-count');
-      let shown = [];   // 列表当前显示的值，与复选框的 data-vi 下标一一对应
+      let matched = [], shown = [];   // 完整搜索结果，以及实际渲染的复选框
 
       const renderList = () => {
         const f = store[key];
         const q = qEl.value.trim().toLowerCase();
-        const list = q ? uniques.filter(u => u.label.toLowerCase().includes(q)) : uniques;
-        shown = list.slice(0, FILTER_MAX_ITEMS);
-        // data-vi 用索引而非值本身作 key：值可能含控制字符（如缺失标记），无法安全过 HTML 属性
+        matched = q ? uniques.filter(u => u.label.toLowerCase().includes(q)) : uniques;
+        shown = matched.slice(0, FILTER_MAX_ITEMS);
+        // data-vi 只传索引，原始筛选 key 保留在内存中。
         const hint = !uniques.length
           ? `<div class="menu-item missing">其余筛选条件下暂无匹配值</div>`
-          : (list.length > shown.length
+          : (matched.length > shown.length
             ? `<div class="menu-item missing">值过多，仅显示前 ${FILTER_MAX_ITEMS} 项，可用上方搜索缩小范围</div>` : '');
         listEl.innerHTML = shown.map((u, i) =>
           `<label class="menu-item"><input type="checkbox" data-vi="${i}"${(!f || !f.off.has(u.key)) ? ' checked' : ''}><span class="mono">${esc(u.label)}</span><span class="vcount">${u.count}</span></label>`
@@ -114,9 +115,9 @@
         if (btn.dataset.act === 'all') {
           if (store[key]) store[key].off.clear();
         } else if (btn.dataset.act === 'none') {
-          // 取消全选只作用于当前列表显示的值（与 Excel 一致）：配合「值内搜索」可只取消部分值
+          // 包含被显示上限截掉的结果，保留搜索范围外的勾选状态。
           const f = ensureFilter(store, key);
-          shown.forEach(u => f.off.add(u.key));
+          matched.forEach(u => f.off.add(u.key));
         } else {
           delete store[key];
           containsEl.value = '';
@@ -137,8 +138,10 @@
     el.innerHTML = `<div class="popover-head"><span class="ptitle"></span><button class="pclose" title="关闭" aria-label="关闭">✕</button></div><div class="popover-body"></div>`;
     el.querySelector('.ptitle').textContent = title;
     const rec = { el, root, anchor, keep: !!keep };
-    buildBody(el.querySelector('.popover-body'), root);
+    const body = el.querySelector('.popover-body');
+    buildBody(body, root);
     document.body.appendChild(el);
+    twActivate(body, body);
 
     const r = anchor.getBoundingClientRect();
     const pw = el.offsetWidth, ph = el.offsetHeight;
@@ -179,7 +182,17 @@
     const v = resolve(path);
     const arrPath = JSON.parse(badge.dataset.sub);
     const rec = openPopover(badge, labelOf(path), v, (body, val) => { body.innerHTML = valueTableHTML(val, arrPath); });
-    rec.rebuildBody = () => { rec.el.querySelector('.popover-body').innerHTML = valueTableHTML(v, arrPath); };
+    const body = rec.el.querySelector('.popover-body');
+    body.addEventListener('scroll', twSchedule);
+    rec.rebuildBody = () => {
+      const top = body.scrollTop, left = body.scrollLeft;
+      releaseTables(body);
+      body.innerHTML = valueTableHTML(v, arrPath);
+      twActivate(body, body);
+      body.scrollTop = top;
+      body.scrollLeft = left;
+      if (body.scrollTop > 0) twRefresh(body);
+    };
   }
 
   /* 常驻菜单（列显示、导出）：再点一次自己的按钮 = 关闭 */
@@ -190,17 +203,27 @@
   }
 
   /* 关闭一个浮层；它上面叠着的浮层一并关掉 */
+  function releaseTables(root) {
+    if (root.contains(JT.selection.selState.table)) JT.selection.clearSelection();
+    twDeactivate(root);
+  }
+
+  function removePopover(rec) {
+    releaseTables(rec.el);
+    rec.el.remove();
+  }
+
   function closePopover(rec) {
     const i = popovers.indexOf(rec);
-    if (i === -1) { rec.el.remove(); return; }
-    for (let j = i; j < popovers.length; j++) popovers[j].el.remove();
+    if (i === -1) { removePopover(rec); return; }
+    for (let j = i; j < popovers.length; j++) removePopover(popovers[j]);
     popovers.length = i;
   }
 
   function closeAllPopovers(keepMenu) {
     for (let j = popovers.length - 1; j >= 0; j--) {
       if (keepMenu && popovers[j].keep) continue;
-      popovers[j].el.remove();
+      removePopover(popovers[j]);
       popovers.splice(j, 1);
     }
   }
@@ -226,31 +249,46 @@
       const hasObj = v.some(isObj);
       const items = subItemsWrapped(v);
       const indexes = matchingSubIndexes(items, path);
-      if (!hasObj) {
-        let html = '<table class="grid"><thead><tr><th class="idx">#</th><th>值' + subFunnelHTML(path, '值') + '</th></tr></thead><tbody>';
-        indexes.forEach((i, row) => {
-          html += `<tr><td class="idx">${row + 1}</td>${renderCellSub(v[i], [i], path.concat(null))}</tr>`;
-        });
-        if (!indexes.length) html += `<tr><td colspan="2" class="sub-empty">已按筛选条件排除全部 ${v.length} 项</td></tr>`;
-        return html + '</tbody></table>';
+      const cols = new Set();
+      if (hasObj) {
+        // 混合数组的非对象项有单独一列，null 与实际字段名区分。
+        if (v.some(item => !isObj(item))) cols.add(null);
+        for (const item of v) if (isObj(item)) for (const c of Object.keys(item)) cols.add(c);
+      } else {
+        cols.add('值');
       }
-      // 含对象：取对象键的并集；非对象项放入「(值)」列
-      const cols = [];
-      const seen = new Set();
-      for (const it of v) if (isObj(it)) for (const k of Object.keys(it)) if (!seen.has(k)) { seen.add(k); cols.push(k); }
-      const hasNonObj = v.some(it => !isObj(it));
-      let head = '<th class="idx">#</th>' + (hasNonObj ? '<th>(值)</th>' : '');
-      for (const c of cols) head += `<th>${esc(c)}${subFunnelHTML(path, c)}</th>`;
-      let html = `<table class="grid"><thead><tr>${head}</tr></thead><tbody>`;
-      indexes.forEach((i, row) => {
-        const it = v[i];
-        html += `<tr><td class="idx">${row + 1}</td>`;
-        if (hasNonObj) html += isObj(it) ? renderCellSub(undefined, [], path) : renderCellSub(it, [i], path.concat(null));
-        for (const c of cols) html += renderCellSub(Object.hasOwn(items[i], c) ? items[i][c] : undefined, [i, c], path.concat(c));
-        html += '</tr>';
-      });
-      if (!indexes.length) html += `<tr><td colspan="${cols.length + 1 + (hasNonObj ? 1 : 0)}" class="sub-empty">已按筛选条件排除全部 ${v.length} 项</td></tr>`;
-      return html + '</tbody></table>';
+      const fields = [...cols];
+      const colSpan = fields.length + 1;
+      let head = '<thead><tr><th class="idx">#</th>';
+      for (const c of fields) head += c === null ? '<th>(值)</th>' : `<th>${esc(c)}${subFunnelHTML(path, c)}</th>`;
+      head += '</tr></thead>';
+      const value = (item, c) => {
+        if (!hasObj) return v[item];
+        if (c === null) return isObj(v[item]) ? undefined : v[item];
+        return Object.hasOwn(items[item], c) ? items[item][c] : undefined;
+      };
+      const rowsHTML = (from, to) => {
+        let html = '';
+        for (let row = from; row < to; row++) {
+          const i = indexes[row];
+          html += `<tr data-row="${row}"><td class="idx">${row + 1}</td>`;
+          for (const c of fields) {
+            const wholeItem = !hasObj || c === null;
+            html += renderCellSub(value(i, c), wholeItem ? [i] : [i, c], path.concat(wholeItem ? null : c));
+          }
+          html += '</tr>';
+        }
+        return html;
+      };
+      if (indexes.length > TW_MIN) {
+        const valueAt = (row, col) => value(indexes[row], fields[col]);
+        const columns = virtualColumns(fields.map(c => c ?? '(值)'), indexes.length, valueAt);
+        const id = twRegister({ count: indexes.length, colSpan, rowsHTML, copyCell: (row, col) => cellText(valueAt(row, col - 1)) });
+        return `<table class="grid" data-tw="${id}">${columns}${head}<tbody></tbody></table>`;
+      }
+      const body = indexes.length ? rowsHTML(0, indexes.length)
+        : `<tr><td colspan="${colSpan}" class="sub-empty">已按筛选条件排除全部 ${v.length} 项</td></tr>`;
+      return `<table class="grid">${head}<tbody>${body}</tbody></table>`;
     }
     return `<div class="menu-item mono">${esc(String(v))}</div>`;
   }

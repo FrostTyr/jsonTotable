@@ -6,11 +6,12 @@
   const { esc, isObj, cellText, highlight, columnLabel, buildColumns, pathHeaderHTML, hasPathHeader, resolvePath } = JT.core;
   const state = JT.store.state;
   const { getVal, effectiveRows, activeColFilters, activeSubFilters, getSubFilter, hasSubFilter, isActiveFilter,
-               columnPath, matchingSubIndexes, subCapText, subItemsWrapped, filteredRowIdxs, currentView } = JT.store;
+               columnPath, matchingSubIndexes, subCapText, subItemsWrapped, currentView } = JT.store;
   const { $ } = JT.ui;
   const { refreshHighlight, flushHighlight } = JT.editor;
 
   const grid = $('grid');
+  let lastShownCount = 0;
 
   // 主表与各层子表共用的事件委托：子表展开开关 · 徽标展开 · 列头 / 子表列头筛选 · 列头排序
   // （点中徽标所在单元格同样生效）
@@ -52,26 +53,36 @@
   /* 数据变化后的整表重绘：状态、表格、页脚，最后把大文档的编辑器高亮并入本轮，只做一次全量布局 */
   function render() {
     updateStatus();
-    updateFooters(renderTable());
+    refresh();
     flushHighlight();
   }
 
-  function updateStatus() {
+  function setStatus(text, type, jump = false) {
     const el = $('status');
-    if (state.error) {
-      // 能定位到出错行时，状态提示可点击：把光标移到出错位置
-      el.className = 'status error' + (state.errorLine ? ' jump' : '');
-      el.title = state.errorLine ? '点击定位到出错位置' : '';
-      // 解析失败时表格保留上一次有效结果（见 store.finishParseError），这里说明清楚
-      $('statusText').textContent = state.hasData ? state.error + '（表格为上一次有效结果）' : state.error;
-    } else if (!state.hasData) {
-      el.className = 'status';
-      $('statusText').textContent = '等待输入 JSON…';
+    el.className = 'status' + (type ? ' ' + type : '') + (jump ? ' jump' : '');
+    if (jump) {
+      el.title = '点击定位到出错位置';
+      el.setAttribute('role', 'button');
+      el.tabIndex = 0;
     } else {
-      el.className = 'status ok';
+      el.removeAttribute('title');
+      el.removeAttribute('role');
+      el.removeAttribute('tabindex');
+    }
+    $('statusText').textContent = text;
+  }
+
+  function updateStatus() {
+    if (state.error) {
+      // 解析失败时表格保留上一次有效结果（见 store.finishParseError），这里说明清楚
+      const msg = state.hasData ? state.error + '（表格为上一次有效结果）' : state.error;
+      setStatus(msg, 'error', state.errorPos !== null);
+    } else if (!state.hasData) {
+      setStatus('等待输入 JSON…');
+    } else {
       let msg = `有效 JSON · ${state.rows.length} 条记录 · ${state.columns.length} 列`;
       if (state.mode === 'layered' && state.nestedTableCount) msg += ` · ${state.nestedTableCount} 个嵌套子表`;
-      $('statusText').textContent = msg;
+      setStatus(msg, 'ok');
     }
   }
 
@@ -92,7 +103,7 @@
      短文本直接写在 td 上（title 也放 td），只有超长需要省略号的才包 span——大表可省下近半 DOM 节点 */
   const CELL_TRUNC_LEN = 46;
   function cellHTML(v, opts) {
-    const dc = ` data-copy="${esc(cellText(v))}"`;
+    const dc = ` data-copy="${esc(cellText(v)).replace(/\r/g, '&#13;')}"`;
     if (isObj(v) || Array.isArray(v)) return `<td${dc}>${opts.compound(v)}</td>`;
     if (v === undefined) return `<td${opts.num ? ' class="num-cell"' : ''}${dc}><span class="missing">—</span></td>`;
     if (v === null) return `<td${opts.num ? ' class="num-cell"' : ''}${dc}><span class="null">null</span></td>`;
@@ -162,11 +173,11 @@
   const TW_BUF = 16;     // 视口上下各多渲染的缓冲行
   const TW_KEEP = 5;     // 缓冲至少要留这么多行才不重绘（避免小幅滚动反复重建）
   let twSeq = 0;
-  const twPending = new Map();   // id -> payload（等 grid.innerHTML 之后绑定）
-  const twLive = new Map();      // id -> { el, tbody, payload, H, from, to }
+  const twPending = new Map();   // id -> payload（表格插入 DOM 后绑定）
+  const twLive = new Map();      // id -> { el, wrap, tbody, payload, H, from, to }
   let twTimer = null;
 
-  /* 用整列数据估算列宽，在同一视图内滚动时不重新分配宽度。 */
+  /* 大表最多取 400 行，包含开头的连续样本及均匀分布到末行的样本。 */
   function virtualColumns(cols, count, valueAt) {
     const textWidth = text => {
       const shown = String(text).slice(0, CELL_TRUNC_LEN);
@@ -174,9 +185,15 @@
     };
     const column = width => `<col style="width:${width}ch">`;
     const index = column(String(count).length + 4);
+    const maxSamples = 400, prefixSize = 200;
+    const sample = Array.from({ length: Math.min(count, maxSamples) }, (_, i) => {
+      if (count <= maxSamples || i < prefixSize) return i;
+      return prefixSize + Math.floor((i - prefixSize) * (count - prefixSize - 1) / (maxSamples - prefixSize - 1));
+    });
     const fields = cols.map((col, c) => {
       let width = Math.max(8, textWidth(columnLabel(col)) + 8);
-      for (let i = 0; i < count && width < 52; i++) {
+      for (const i of sample) {
+        if (width >= 52) break;
         const value = valueAt(i, c);
         let size = 1;
         if (isObj(value) || Array.isArray(value)) {
@@ -200,19 +217,17 @@
     return id;
   }
 
-  /* grid.innerHTML 之后就绪：绑定 tbody 并渲染首个窗口。
-     注意 grid 自身也可能带 data-tw（主表窗口化），querySelectorAll 只匹配后代，需单独收进来 */
-  function twActivate() {
-    const hosts = [];
-    if (grid.dataset.tw) hosts.push(grid);
-    for (const el of grid.querySelectorAll('[data-tw]')) hosts.push(el);
+  /* 表格插入 DOM 后，绑定 tbody 和所属滚动容器，渲染首个窗口。 */
+  function twActivate(root, wrap) {
+    const hosts = [...root.querySelectorAll('[data-tw]')];
+    if (root.dataset.tw) hosts.unshift(root);
     for (const el of hosts) {
       const id = el.dataset.tw;
       const payload = twPending.get(id);
       if (!payload) continue;
       twPending.delete(id);
       const H = parseFloat(getComputedStyle(el).getPropertyValue('--tw-row-height'));
-      const w = { el, tbody: el.tBodies[0], payload, H, from: -1, to: -1 };
+      const w = { el, wrap, tbody: el.tBodies[0], payload, H, from: -1, to: -1 };
       twLive.set(id, w);
       twPaint(w);
     }
@@ -220,10 +235,9 @@
 
   /* 按可视区计算并渲染窗口 */
   function twPaint(w) {
-    const wrap = $('tableWrap');
     const total = w.payload.count;
     const H = w.H;
-    const wrapRect = wrap.getBoundingClientRect();
+    const wrapRect = w.wrap.getBoundingClientRect();
     const tbRect = w.tbody.getBoundingClientRect();
     const visTop = Math.max(0, wrapRect.top - tbRect.top);
     const visBot = Math.min(total * H, wrapRect.bottom - tbRect.top);
@@ -259,21 +273,15 @@
     if (twTimer === null) twTimer = setTimeout(() => { twTimer = null; twRefresh(); }, 16);
   }
 
-  function twRefresh() {
+  function twRefresh(root) {
     for (const w of twLive.values()) {
-      if (!w.el.isConnected) continue;
+      if (!w.el.isConnected || (root && !root.contains(w.el))) continue;
       twPaint(w);
     }
   }
 
-  function twReset() {
-    clearTimeout(twTimer); twTimer = null;
-    twPending.clear();
-    twLive.clear();
-    twSeq = 0;
-    // grid 本身也可能是窗口化宿主；数据清空/解析失败后必须同时删除旧标识，
-    // 否则下一轮的子表 tw1 会被旧主表错误认领。
-    delete grid.dataset.tw;
+  function twDeactivate(root) {
+    for (const [id, w] of twLive) if (root.contains(w.el)) twLive.delete(id);
   }
 
   /* 这些行里有没有"展开着的"子表。有则行高不统一，这张表不能窗口化。
@@ -357,7 +365,10 @@
   function renderTable() {
     JT.popover.closeAllPopovers(true);   // 数据浮层随重渲染关闭，列菜单（_keep）保持打开
     JT.selection.clearSelection();
-    twReset();
+    twDeactivate(grid);
+    twPending.clear();
+    delete grid.dataset.tw;
+    lastShownCount = 0;
     grid.classList.toggle('layered', state.mode === 'layered');
     const empty = $('emptyState');
     if (!state.hasData) {
@@ -375,10 +386,18 @@
     empty.hidden = true;
 
     const view = currentView();
+    lastShownCount = view.idxs.length;
 
-    // 全为数字（含空）的列右对齐
-    const numCols = new Set(view.cols.filter(c =>
-      view.idxs.every(i => { const v = getVal(i, c); return v === undefined || v === null || typeof v === 'number'; })));
+    // 列中至少有一个数字，其余值可以为空。
+    const numCols = new Set(view.cols.filter(c => {
+      let hasNumber = false;
+      for (const i of view.idxs) {
+        const value = getVal(i, c);
+        if (typeof value === 'number') hasNumber = true;
+        else if (value !== undefined && value !== null) return false;
+      }
+      return hasNumber;
+    }));
 
     // 有嵌套列时才有分组行；字段名那一行的吸顶位置跟着它走（见 .grid.grouped）
     const pathRow = pathHeaderHTML(view.cols);
@@ -431,12 +450,11 @@
         copyCell: (row, col) => cellText(valueAt(row, col - 1)) });
       grid.dataset.tw = id;
       grid.innerHTML = `${virtualColumns(view.cols, view.idxs.length, valueAt)}${html}<tbody></tbody>`;
-      twActivate();
+      twActivate(grid, $('tableWrap'));
       return view;
     }
-    delete grid.dataset.tw;
     grid.innerHTML = `${html}<tbody>${mainRowsHTML(0, view.idxs.length)}</tbody>`;
-    twActivate();
+    twActivate(grid, $('tableWrap'));
     return view;
   }
 
@@ -446,15 +464,18 @@
     return updateFooters(renderTable());
   }
 
-  function updateFooters(view) {
-    refreshHighlight();   // 输入/示例/格式化/拖入/清空等所有改值路径都会经过这里
+  function updateEditorFooter() {
+    refreshHighlight();
     $('charCount').textContent = `${$('jsonInput').value.length.toLocaleString()} 字符`;
+  }
+
+  function updateFooters(view) {
+    updateEditorFooter();
     const filterN = activeColFilters().length + activeSubFilters().length;
     $('btnClearFilter').hidden = !filterN;
     if (!state.hasData || state.rows.length === 0) { $('tableStats').textContent = '—'; return view; }
     const total = effectiveRows().length;
-    // 单独调用（输入时刷新字符数）没有现成的视图，需要时再算一次行数
-    const shown = view ? view.idxs.length : filteredRowIdxs().length;
+    const shown = view?.idxs.length ?? lastShownCount;
     const filtered = (state.search.trim() || filterN) ? ` · 过滤出 ${shown} / ${total} 行` : '';
     const filterInfo = filterN ? ` · ${filterN} 处筛选中` : '';
     const sortInfo = state.sort.dir ? ` · 按「${state.sort.col}」${state.sort.dir === 1 ? '升' : '降'}序` : '';
@@ -478,7 +499,8 @@
   }
 
   JT.table = {
-    init, render, refresh, updateStatus, updateFooters, renderCellSub, subFunnelHTML, windowedTable,
+    init, render, refresh, setStatus, updateStatus, updateEditorFooter, updateFooters, renderCellSub, subFunnelHTML,
+    windowedTable, virtualColumns, TW_MIN, twRegister, twActivate, twDeactivate, twRefresh, twSchedule,
   };
 
 })(window.JT = window.JT || {});

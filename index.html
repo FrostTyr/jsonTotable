@@ -39,7 +39,7 @@
   <div class="logo"><img class="brand-icon" src="assets/json-to-table-icon.svg" alt="" aria-hidden="true"> JSON → 表格</div>
   <span class="status" id="status"><span class="dot"></span><span id="statusText" role="status">等待输入 JSON…</span></span>
   <div class="spacer"></div>
-  <button class="icon-btn" id="btnHelp" title="使用帮助" aria-label="使用帮助" aria-haspopup="dialog">?</button>
+  <button class="icon-btn" id="btnHelp" title="使用帮助" aria-label="使用帮助" aria-haspopup="dialog" aria-controls="helpModal">?</button>
   <button class="icon-btn" id="btnTheme" title="切换亮色 / 暗色主题" aria-label="切换亮色 / 暗色主题"><svg class="icon" width="16" height="16" aria-hidden="true"><use id="themeIcon" href="#i-sun"></use></svg></button>
 </header>
 
@@ -52,8 +52,8 @@
         <button class="pane-action" id="btnFormat">格式化</button>
         <button class="pane-action" id="btnClear">清空</button>
         <span class="pane-action-sep" aria-hidden="true"></span>
-        <button class="pane-action" id="btnFoldAll" title="收起全部可折叠层级">收起</button>
-        <button class="pane-action" id="btnUnfoldAll" title="展开全部层级">展开</button>
+        <button class="pane-action" id="btnFoldAll" title="收起全部可折叠层级" aria-controls="jsonEditor">收起</button>
+        <button class="pane-action" id="btnUnfoldAll" title="展开全部层级" aria-controls="jsonEditor">展开</button>
       </span>
     </div>
     <div class="editor" id="jsonEditor">
