@@ -81,10 +81,23 @@
   });
 
   // 搜索：停顿一下再过滤并重绘，连续输入时不逐键重建表格
+  const syncSearchClear = () => {
+    const btn = $('btnSearchClear');
+    if (btn) btn.hidden = !$('searchInput').value;
+  };
   $('searchInput').addEventListener('input', e => {
     state.search = e.target.value;
+    syncSearchClear();
     clearTimeout(searchTimer);
     searchTimer = setTimeout(() => { if (state.hasData) refresh(); }, 120);
+  });
+  $('btnSearchClear')?.addEventListener('click', () => {
+    clearTimeout(searchTimer);
+    $('searchInput').value = '';
+    state.search = '';
+    syncSearchClear();
+    if (state.hasData) refresh();
+    $('searchInput').focus();
   });
 
   // 视图切换（分组展开 / 平铺 / 紧凑）
@@ -167,6 +180,7 @@
     $('jsonInput').value = '';
     $('searchInput').value = '';
     state.search = '';
+    syncSearchClear();
     requestConvert('');
     $('jsonInput').focus();
   });

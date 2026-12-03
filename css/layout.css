@@ -2,22 +2,25 @@
 
 /* ── 顶栏：品牌 · 状态 · 帮助 / 主题 ── */
 .topbar {
-  height: 52px; flex: none; display: flex; align-items: center; gap: 10px;
-  padding: 0 16px; background: var(--bg); border-bottom: 1px solid var(--border);
+  height: 46px; flex: none; display: flex; align-items: center; gap: 10px;
+  padding: 0 14px; background: var(--bg); border-bottom: 1px solid var(--border);
 }
-.logo { display: flex; align-items: center; gap: 9px; font-weight: 700; font-size: 15px; letter-spacing: .2px; flex: none; }
-.logo .brand-icon { width: 28px; height: 28px; border-radius: 7px; display: block; flex: none; }
+.logo { display: flex; align-items: center; gap: 8px; font-weight: 700; font-size: 14px; letter-spacing: .2px; flex: none; }
+.logo .brand-icon { width: 24px; height: 24px; border-radius: 6px; display: block; flex: none; }
 .icon-btn {
-  width: 30px; height: 30px; border-radius: var(--radius-m); border: 1px solid var(--border);
-  background: var(--panel); color: var(--text); cursor: pointer; font-size: 14px;
+  width: 28px; height: 28px; border-radius: 7px; border: 1px solid var(--border);
+  background: var(--panel); color: var(--muted); cursor: pointer; font-size: 13px;
   display: flex; align-items: center; justify-content: center;
   transition: border-color .15s, color .15s, background-color .15s;
 }
 .icon-btn:hover { border-color: var(--primary); color: var(--primary); background: var(--hover); }
 
 /* ── 状态：JSON 是否有效、记录与列数；出错时说明原因 ── */
-.status { display: flex; align-items: center; gap: 7px; min-width: 0; margin-left: 18px; }
-.status .dot { width: 8px; height: 8px; border-radius: 50%; background: var(--muted); flex: none; transition: background .2s, box-shadow .2s; }
+.status {
+  display: flex; align-items: center; gap: 7px; min-width: 0; margin-left: 12px;
+  border-radius: 999px; padding: 3px 0; transition: background .15s, border-color .15s;
+}
+.status .dot { width: 7px; height: 7px; border-radius: 50%; background: var(--subtle); flex: none; transition: background .2s, box-shadow .2s; }
 .status.ok .dot { background: var(--success); box-shadow: 0 0 0 3px var(--success-soft); }
 .status.error .dot { background: var(--error); box-shadow: 0 0 0 3px var(--error-soft); }
 #statusText {
@@ -25,11 +28,18 @@
   font-variant-numeric: tabular-nums;
 }
 .status.error #statusText { color: var(--error); }
-/* 能定位到出错行时，状态提示可以点击：把光标移到出错位置 */
-.status.jump { cursor: pointer; }
+/* 能定位到出错行时，状态提示呈可点击胶囊并补出跳转标识 */
+.status.jump {
+  cursor: pointer; padding: 3px 10px; background: var(--error-soft); border: 1px solid var(--error-border);
+}
+.status.jump::after {
+  content: "↗ 定位"; flex: none; margin-left: 2px; font-size: 11px; font-weight: 600; color: var(--error);
+}
+.status.jump:hover { filter: brightness(1.06); }
+.status.jump:focus-visible { outline: none; box-shadow: 0 0 0 3px var(--focus-ring); }
 
 /* ── 主区左右分栏 ── */
-.main { flex: 1; display: flex; min-height: 0; padding: 12px; }
+.main { flex: 1; display: flex; min-height: 0; padding: 8px; }
 .pane {
   background: var(--panel); border: 1px solid var(--border); border-radius: var(--radius-l);
   display: flex; flex-direction: column; overflow: hidden; min-width: 0;
@@ -38,35 +48,39 @@
 .pane-left { width: 36%; min-width: 240px; flex: none; }
 .pane-left.dragover { outline: 2px dashed var(--primary); outline-offset: -4px; }
 .divider {
-  width: 16px; flex: none; cursor: col-resize; display: flex;
+  width: 10px; flex: none; cursor: col-resize; display: flex;
   align-items: center; justify-content: center; touch-action: none;
 }
 .divider::after {
-  content: ""; width: 4px; height: 36px; border-radius: 2px; background: var(--border);
+  content: ""; width: 3px; height: 32px; border-radius: 2px; background: var(--border);
   transition: background .15s;
 }
 .divider:hover::after, .divider.active::after { background: var(--primary); }
 .pane-right { flex: 1; }
 .pane-head {
-  height: 38px; flex: none; display: flex; align-items: center; padding: 0 8px 0 12px;
-  border-bottom: 1px solid var(--border); font-size: 13px; color: var(--muted); gap: 8px;
+  height: 34px; flex: none; display: flex; align-items: center; padding: 0 8px 0 12px;
+  border-bottom: 1px solid var(--border); font-size: 12px; color: var(--muted); gap: 8px;
 }
-.pane-actions { margin-left: auto; display: flex; align-items: center; gap: 1px; }
+.pane-actions { margin-left: auto; display: flex; align-items: center; gap: 2px; }
 .pane-action {
-  border: 1px solid transparent; border-radius: var(--radius-s); background: transparent; color: var(--muted);
-  padding: 2px 7px; font: inherit; font-size: 12px; cursor: pointer;
+  border: 1px solid transparent; border-radius: 5px; background: transparent; color: var(--muted);
+  padding: 2px 6px; font: inherit; font-size: 11.5px; cursor: pointer;
+  transition: color .15s, background-color .15s, border-color .15s;
 }
 .pane-action:hover { color: var(--primary); background: var(--hover); border-color: var(--border); }
-.pane-action-sep { width: 1px; height: 14px; margin: 0 5px; background: var(--border); }
+.pane-action.is-highlight {
+  background: var(--primary-soft); border-color: var(--primary-border); color: var(--primary); font-weight: 500;
+}
+.pane-action-sep { width: 1px; height: 12px; margin: 0 3px; background: var(--border); }
 .pane-foot {
-  height: 30px; flex: none; display: flex; align-items: center; gap: 10px;
-  padding: 0 12px; border-top: 1px solid var(--border); font-size: 12px; color: var(--muted);
+  height: 28px; flex: none; display: flex; align-items: center; gap: 10px;
+  padding: 0 12px; border-top: 1px solid var(--border); font-size: 11.5px; color: var(--muted);
   white-space: nowrap; overflow: hidden; font-variant-numeric: tabular-nums;
 }
 
 /* ── 窄屏：上下布局 ── */
 @media (max-width: 900px) {
-  .main { flex-direction: column; }
+  .main { flex-direction: column; gap: 8px; }
   .pane-left { width: auto !important; height: 38%; min-width: 0; flex: none; }
   .divider { display: none; }
   .status { margin-left: 10px; }

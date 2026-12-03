@@ -3,29 +3,46 @@
 /* ── 表格工具栏 ── */
 /* 左边是"看"的（搜索、列），中间是视图，右边是"导出"；始终一行，窄一点时搜索框让位 */
 .table-toolbar {
-  min-height: 44px; flex: none; display: flex; align-items: center; gap: 8px;
-  padding: 6px 12px; border-bottom: 1px solid var(--border);
+  min-height: 40px; flex: none; display: flex; align-items: center; gap: 7px;
+  padding: 5px 10px; border-bottom: 1px solid var(--border);
 }
 .search-box {
   display: flex; align-items: center; gap: 6px; border: 1px solid var(--border);
-  border-radius: var(--radius-s); padding: 4px 9px; flex: 1 1 160px; min-width: 120px;
+  background: var(--code-bg); border-radius: var(--radius-s); padding: 3px 8px;
+  flex: 1 1 150px; min-width: 120px; height: 28px;
   color: var(--muted); transition: border-color .15s, box-shadow .15s;
 }
 .search-box:focus-within { border-color: var(--primary); }
 .search-box input {
   border: none; outline: none; background: transparent; color: var(--text);
-  font-size: 13px; width: 100%; padding: 0; min-width: 0;
+  font-size: var(--ui-font-size); width: 100%; padding: 0; min-width: 0;
 }
-.seg { display: flex; border: 1px solid var(--border); border-radius: var(--radius-s); overflow: hidden; flex: none; }
+.search-clear {
+  width: 16px; height: 16px; border-radius: 999px; border: none; padding: 0;
+  background: var(--border); color: var(--text); font-size: 10px; line-height: 1;
+  display: inline-flex; align-items: center; justify-content: center; cursor: pointer; flex: none;
+  transition: background-color .15s, color .15s;
+}
+.search-clear:hover { background: var(--primary); color: var(--on-primary); }
+.search-clear[hidden] { display: none; }
+#btnClearFilter {
+  background: var(--primary-soft); border-color: var(--primary-border); color: var(--primary); font-weight: 500;
+}
+#btnClearFilter:hover { background: var(--table-action-hover); border-color: var(--primary); }
+
+/* 视图分段控件：凹槽底 + 浮动选中胶囊 */
+.seg {
+  display: flex; align-items: center; gap: 2px; padding: 2px;
+  background: var(--code-bg); border: 1px solid var(--border); border-radius: 7px; flex: none;
+}
 .seg label {
   position: relative;   /* 给视觉隐藏的单选按钮定位 */
-  display: flex; align-items: center; padding: 4px 10px; font-size: 12px;
-  color: var(--muted); cursor: pointer; user-select: none; white-space: nowrap;
-  transition: background .15s, color .15s;
+  display: flex; align-items: center; padding: 3px 9px; border-radius: 5px;
+  font-size: 11.5px; font-weight: 500; color: var(--muted); cursor: pointer;
+  user-select: none; white-space: nowrap; transition: background .15s, color .15s, box-shadow .15s;
 }
-.seg label + label { border-left: 1px solid var(--border); }
-.seg label.on { background: var(--primary); color: #fff; }
-html[data-theme="dark"] .seg label.on { color: #11111b; }
+.seg label:hover:not(.on) { color: var(--text); }
+.seg label.on { background: var(--panel); color: var(--primary); box-shadow: var(--shadow-sm); }
 /* 单选按钮只是视觉上隐藏，必须保留可聚焦：display:none 会让键盘和读屏都无法切换 */
 .seg input {
   position: absolute; width: 1px; height: 1px; margin: -1px;
@@ -36,19 +53,19 @@ html[data-theme="dark"] .seg label.on { color: #11111b; }
 /* ── 表格 ── */
 /* contain: content —— 表格各自的重绘不牵连整页，避免一侧变更触发全量重排 */
 .table-wrap { flex: 1; min-height: 0; overflow: auto; position: relative; contain: content; }
-/* 表格字体与编辑器保持一致（JetBrains Mono 15px，同 Sublime 的 font_face / font_size） */
-table.grid { border-collapse: separate; border-spacing: 0; width: 100%; font-size: 15px; font-family: var(--mono); }
-table.grid[data-tw] { table-layout: fixed; --tw-row-height: 42px; }
+/* 表格使用 13px JetBrains Mono 等宽呈现数据，兼顾对齐与高密度 */
+table.grid { border-collapse: separate; border-spacing: 0; width: 100%; font-size: var(--table-font-size); font-family: var(--mono); }
+table.grid[data-tw] { table-layout: fixed; --tw-row-height: var(--table-row-height); }
 .grid[data-tw] > thead > tr > th, .grid[data-tw] > tbody > tr[data-row] > td {
   overflow: hidden; text-overflow: ellipsis;
 }
 .grid[data-tw] > tbody > tr[data-row] > td {
-  height: var(--tw-row-height); line-height: 22px; vertical-align: middle;
+  height: var(--tw-row-height); line-height: 20px; vertical-align: middle;
 }
 /* 行窗口化的占位行：只用来撑住滚动高度，不显示内容 */
 .grid tr.tw-gap > td { padding: 0; border: none; background: transparent; }
 .grid th, .grid td {
-  padding: 8px 12px; text-align: left; white-space: nowrap;
+  padding: 6px 10px; text-align: left; white-space: nowrap;
   border-bottom: 1px solid var(--border);
 }
 .grid thead th {
@@ -59,48 +76,76 @@ table.grid[data-tw] { table-layout: fixed; --tw-row-height: 42px; }
 /* 嵌套字段：完整层级放在上行，叶子字段名单独作为可排序表头。
    行高统一走 --path-row-h，field-row 的 sticky 偏移与之联动，防止字号调整后错位。 */
 .grid thead .path-row th {
-  top: 0; z-index: 4; height: var(--path-row-h); padding-top: 4px; padding-bottom: 4px;
-  color: var(--primary); font-family: var(--mono); font-size: 12px; font-weight: 500;
+  top: 0; z-index: 4; height: var(--path-row-h); padding-top: 3px; padding-bottom: 3px;
+  color: var(--primary); font-family: var(--mono); font-size: 11px; font-weight: 500;
   cursor: default; border-bottom: none;
 }
+/* 相邻分组之间补柔和纵向细线，多列并排不串组 */
+.grid thead .path-row th:not(.idx) + th { border-left: 1px solid var(--border); }
 /* 字段名那一行吸在顶栏下；有分组行时让出它的高度（表格带 grouped 类，见 core.pathHeaderHTML） */
-.grid thead .field-row th { top: 0; z-index: 3; }
+.grid thead .field-row th { top: 0; z-index: 3; font-family: var(--sans); }
 .grid.grouped thead .field-row th { top: var(--path-row-h); }
 .grid thead .path-row th.idx { z-index: 5; }
 .grid thead .field-row th.idx { z-index: 4; }
-/* 表格操作用蓝色按钮，普通字段值和只读标签沿用原有样式。 */
-.grid :is(.th-sort, .th-filter, .badge, .sub-toggle) {
+
+/* ── 表头交互按钮：默认无框降噪，hover 显形，排序/筛选激活时高亮 ── */
+.grid :is(.th-sort, .th-filter) {
   display: inline-flex; align-items: center; vertical-align: middle;
-  border: 1px solid var(--table-action-border); border-radius: var(--radius-s);
-  background: var(--table-action-bg); color: var(--table-action-text); cursor: pointer;
-  transition: border-color .15s, background-color .15s;
-}
-.grid :is(.th-sort, .th-filter, .badge, .sub-toggle):hover {
-  border-color: var(--table-action-text); background: var(--table-action-hover);
+  border: 1px solid transparent; border-radius: 5px; background: transparent; cursor: pointer;
+  transition: border-color .15s, background-color .15s, color .15s, opacity .15s;
 }
 .grid :is(.th-sort, .th-filter, .badge, .sub-toggle):focus-visible {
-  outline: 2px solid var(--table-action-text); outline-offset: 2px;
+  outline: 2px solid var(--primary); outline-offset: 2px;
 }
 .grid .th-sort {
-  max-width: calc(100% - 27px); gap: 3px; margin: 0; padding: 0 6px;
-  font: inherit; line-height: 20px; user-select: none;
+  gap: 3px; margin: 0; padding: 1px 4px;
+  color: var(--text); font: inherit; line-height: 18px; user-select: none;
 }
+.grid[data-tw] .th-sort { max-width: calc(100% - 24px); }
+.grid .th-sort:hover { background: var(--hover); color: var(--primary); }
+.grid th.sorted > .th-sort {
+  background: var(--primary-soft); border-color: var(--primary-border); color: var(--primary);
+}
+.grid th.sorted > .th-sort:hover { background: var(--table-action-hover); border-color: var(--primary); }
 .grid .th-label { min-width: 0; overflow: hidden; text-overflow: ellipsis; }
-.grid .th-arrow { flex: none; font-size: 10px; }
-.grid .th-gap { flex: none; width: 6px; }
+.grid .th-arrow { flex: none; font-size: 9px; }
+.grid .th-gap { display: none; }
+.grid th.sorted .th-gap { display: none; }
 .grid .th-filter {
-  justify-content: center; width: 22px; height: 22px; margin-left: 4px; padding: 0;
+  justify-content: center; width: 20px; height: 20px; margin-left: 2px; padding: 0;
+  color: var(--subtle); opacity: .48;
 }
-.grid th.sorted > .th-sort, .grid .th-filter.active, .grid .sub-toggle {
+.grid th:hover .th-filter, .grid .th-filter:hover, .grid .th-filter:focus-visible {
+  opacity: 1; color: var(--primary); background: var(--hover);
+}
+.grid .th-filter.active {
+  opacity: 1; background: var(--table-action-solid); border-color: var(--table-action-solid);
+  color: var(--table-action-on-solid);
+}
+.grid .th-filter.active:hover {
+  background: var(--table-action-solid-hover); border-color: var(--table-action-solid-hover);
+}
+
+/* ── 数据格内可点击入口（徽标 / 子表展开开关）：柔和浅蓝胶囊，展开态再实心高亮 ── */
+.grid :is(.badge, .sub-toggle) {
+  display: inline-flex; align-items: center; vertical-align: middle;
+  border: 1px solid var(--table-action-border); border-radius: 5px;
+  background: var(--table-action-bg); color: var(--table-action-text); cursor: pointer;
+  transition: border-color .15s, background-color .15s, color .15s;
+}
+.grid :is(.badge, .sub-toggle):hover {
+  border-color: var(--primary); background: var(--table-action-hover);
+}
+.grid .sub-toggle[aria-expanded="true"] {
   background: var(--table-action-solid); border-color: var(--table-action-solid);
   color: var(--table-action-on-solid);
 }
-.grid th.sorted > .th-sort:hover, .grid .th-filter.active:hover,
-.grid .sub-toggle:hover, .grid .sub-toggle[aria-expanded="true"] {
+.grid .sub-toggle[aria-expanded="true"]:hover {
   background: var(--table-action-solid-hover); border-color: var(--table-action-solid-hover);
 }
-td.sub-empty { color: var(--muted); font-size: 13px; padding: 6px 12px; }
-.grid td.idx, .grid th.idx { position: sticky; left: 0; color: var(--muted); text-align: right; }
+
+td.sub-empty { color: var(--muted); font-size: 12px; padding: 6px 10px; }
+.grid td.idx, .grid th.idx { position: sticky; left: 0; color: var(--subtle); text-align: right; }
 /* 固定首列右侧细分隔线：横向滚动时与内容清晰分界 */
 .grid td.idx, .grid th.idx { box-shadow: inset -1px 0 0 var(--border); }
 .grid thead th.idx { z-index: 3; }
@@ -117,43 +162,46 @@ td.sub-empty { color: var(--muted); font-size: 13px; padding: 6px 12px; }
   display: inline-block; max-width: 46ch; overflow: hidden;
   text-overflow: ellipsis; vertical-align: bottom;
 }
-mark { background: var(--mark); color: inherit; border-radius: 2px; padding: 0 1px; }
+mark { background: var(--mark); color: inherit; border-radius: 2px; padding: 0 2px; }
 /* 暗色下黄底配深色文字（mantle），保证对比度 */
 html[data-theme="dark"] mark { color: #181825; }
-.null { color: var(--muted); font-style: italic; }
-.missing { color: var(--muted); }
+.null { color: var(--subtle); font-style: italic; }
+.missing { color: var(--subtle); opacity: .75; }
 .bool-true { color: var(--success); font-family: var(--mono); }
 .bool-false { color: var(--error); font-family: var(--mono); }
-.grid .badge { gap: 5px; padding: 1px 8px; font: 13px/1.5 var(--mono); }
+.grid .badge { gap: 4px; padding: 1px 7px; font: 500 12px/1.45 var(--mono); }
 
 /* ── 分组展开：斑马纹按记录交替，子表行跟着所属记录 ── */
 :where(#grid.layered) > tbody > tr.odd > td { background: var(--zebra); }
 /* 子表行：底色退一档，和记录行区分开。用 id 选择器压过斑马纹和 hover */
-#grid > tbody > tr.layer-tr > td { background: var(--bg); padding: 0 10px 10px 34px; }
+#grid > tbody > tr.layer-tr > td { background: var(--bg); padding: 6px 10px 10px 22px; }
 .subsec {
-  border: 1px solid var(--border); border-radius: var(--radius-m); overflow: hidden;
-  background: var(--panel); margin: 4px 0 2px; min-width: 280px; max-width: fit-content;
+  border: 1px solid var(--border); border-left: 2.5px solid var(--primary);
+  border-radius: var(--radius-m); overflow: hidden; background: var(--panel);
+  margin: 2px 0; min-width: 260px; max-width: fit-content; box-shadow: var(--shadow-sub);
 }
 .subcap {
-  font-size: 13px; color: var(--primary); padding: 5px 12px; font-family: var(--mono);
+  font-size: var(--table-sub-font-size); font-weight: 500; color: var(--primary);
+  padding: 4px 10px; font-family: var(--mono);
   background: var(--code-bg); border-bottom: 1px solid var(--border);
 }
-table.grid.sub { font-size: 14px; }   /* 嵌套子表小一档，保留层级感 */
-.subhint { color: var(--muted); font-size: 13px; }
+table.grid.sub { font-size: var(--table-sub-font-size); }   /* 嵌套子表小一档，保留层级感 */
+table.grid.sub th, table.grid.sub td { padding: 5px 9px; }
+.subhint { color: var(--subtle); font-size: 12px; }
 
 /* 数组单元格里的子表开关："▾ n 条"，或标签后面的表格图标 */
 .grid .sub-toggle {
-  gap: 4px; margin: 0; padding: 0 6px;
-  font: 500 13px/20px var(--mono);
+  gap: 4px; margin: 0; padding: 1px 7px;
+  font: 500 12px/18px var(--mono);
 }
-.sub-toggle-arrow { font-size: 10px; }
-.grid .sub-toggle-icon { margin-left: 4px; padding: 0 4px; }
+.sub-toggle-arrow { font-size: 9px; }
+.grid .sub-toggle-icon { margin-left: 3px; padding: 0; width: 20px; height: 20px; justify-content: center; }
 
 /* 短数组的标签：一行放得下就直接显示；放不下时整体省略——行高保持统一，窗口化才不会错位 */
-.chips { display: inline-block; max-width: min(42ch, calc(100% - 27px)); overflow: hidden; text-overflow: ellipsis; vertical-align: middle; white-space: nowrap; }
+.chips { display: inline-block; max-width: min(42ch, calc(100% - 25px)); overflow: hidden; text-overflow: ellipsis; vertical-align: middle; white-space: nowrap; }
 .chip {
-  display: inline-block; margin: 0 3px 2px 0; padding: 0 7px; border: 1px solid var(--border);
-  border-radius: 999px; background: var(--code-bg); font-size: 12px; line-height: 18px;
+  display: inline-block; margin: 0 3px 0 0; padding: 0 6px; border: 1px solid var(--border);
+  border-radius: 999px; background: var(--code-bg); font-size: 11.5px; line-height: 17px;
 }
 
 /* ── 单元格选区与复制 ── */
@@ -169,6 +217,10 @@ td.cell-sel {
   padding: 20px; text-align: center;
 }
 .empty[hidden] { display: none; }
-.empty-icon { font-family: var(--mono); font-size: 34px; opacity: .45; }
-.empty-title { font-size: 14px; color: var(--text); font-weight: 600; }
+.empty-icon {
+  width: 54px; height: 54px; border-radius: 14px; display: flex; align-items: center; justify-content: center;
+  background: var(--code-bg); border: 1px solid var(--border); color: var(--primary);
+  font-family: var(--mono); font-size: 20px; font-weight: 600; margin-bottom: 2px;
+}
+.empty-title { font-size: 13.5px; color: var(--text); font-weight: 600; }
 .empty-sub { font-size: 12px; }

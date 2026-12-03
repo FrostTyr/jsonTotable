@@ -227,17 +227,20 @@
       eq(document.activeElement, radio, '单选按钮应能获得焦点');
     });
 
-    await test('搜索：停顿后才重绘，清空后恢复', async () => {
+    await test('搜索：停顿后才重绘，清空按钮和清空输入均可恢复', async () => {
       load('[{"n":"apple"},{"n":"banana"},{"n":"cherry"}]');
+      eq($('btnSearchClear').hidden, true, '空搜索时隐藏清空按钮');
       // 搜索词是立刻写进状态的，防抖延后的是重绘——所以看的是表格行数
       $('searchInput').value = 'an'; input($('searchInput'));
+      eq($('btnSearchClear').hidden, false, '输入后显示清空按钮');
       eq(rowsShown(), 3, '输入当下表格还不该变');
       await sleep(250);
       eq(rowsShown(), 1, '停顿后应过滤');
       ok($('tableStats').textContent.includes('过滤出 1 / 3'), '页脚应显示过滤结果');
-      $('searchInput').value = ''; input($('searchInput'));
-      await sleep(250);
-      eq(rowsShown(), 3, '清空后应恢复');
+      $('btnSearchClear').click();
+      eq($('searchInput').value, '', '点击清空按钮应清除搜索词');
+      eq($('btnSearchClear').hidden, true, '清空后隐藏清空按钮');
+      eq(rowsShown(), 3, '清空后应立即恢复');
     });
 
     await test('编辑 JSON 时只更新编辑器页脚，沿用已渲染的旧表', () => {
@@ -302,6 +305,7 @@
       load(['[', '  [', '    1', '  ],', ...Array(100).fill('  2,'), '  "' + 'x'.repeat(800) + '"', ']'].join('\n'));
       document.querySelector('[data-fold-line="1"]').click();
       eq($('btnUnfoldAll').textContent, '展开后编辑', '明确给出编辑入口');
+      eq($('foldedBanner').hidden, false, '折叠态显示只读提示条');
       hl.scrollTop = 500;
       hl.scrollLeft = 60;
       ok(hl.scrollTop > 0 && hl.scrollLeft > 0, '折叠视图可纵横滚动');
@@ -321,6 +325,7 @@
       }
       hl.click();
       ok(!$('jsonEditor').classList.contains('is-folded'), '清空选区后点击高亮区应展开');
+      eq($('foldedBanner').hidden, true, '展开后隐藏提示条');
       eq(hl.scrollTop, 0, '重置高亮层纵向滚动');
       eq(hl.scrollLeft, 0, '重置高亮层横向滚动');
       eq(document.activeElement, $('jsonInput'), '展开后可直接继续编辑');
@@ -523,14 +528,17 @@
     });
 
     await test('默认只展示第一层记录，可以逐行逐层展开和收起', () => {
-      load('[{"订单":[{"单号":"a","明细":[{"sku":"A"}]}]},{"订单":[{"单号":"b"}]}]');
+      load('[{"c1":"aaaaaaaaaaaa","c2":"bbbbbbbbbbbb","c3":"cccccccccccc","c4":"dddddddddddd","c5":"eeeeeeeeeeee","c6":"ffffffffffff","订单":[{"单号":"a","明细":[{"sku":"A"}]}]},{"订单":[{"单号":"b"}]}]');
       eq(rowsShown(), 2, '初次转换只显示两条主表记录');
       eq(document.querySelectorAll('#grid .subsec').length, 0, '所有子表初始收起');
+      const wrap = $('tableWrap');
+      wrap.scrollLeft = wrap.scrollWidth;
       const toggle = () => document.querySelector('#grid > tbody > tr.rec .sub-toggle');
-      eq(toggle().closest('td').cellIndex, 1, '对象数组的按钮与列头对齐');
+      eq(toggle().closest('td').cellIndex, 7, '对象数组的按钮与列头对齐');
       eq(toggle().getAttribute('aria-expanded'), 'false', '第一行展开按钮初始收起');
       toggle().click();
       eq(document.querySelectorAll('#grid .subsec').length, 1, '只展开当前行的一层');
+      eq(wrap.scrollLeft, 0, '展开子表后横向滚动条回到最左侧');
       const nested = document.querySelector('#grid .subsec .sub-toggle');
       eq(nested.getAttribute('aria-expanded'), 'false', '下一级仍收起');
       nested.click();

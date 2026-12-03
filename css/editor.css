@@ -4,28 +4,39 @@
 .editor {
   --gutter-number-width: calc(var(--gutter-digits, 3) * 1ch);
   /* 预留折叠按钮、间距、右侧留白和边框。 */
-  --gutter-width: max(52px, calc(var(--gutter-number-width) + 24px));
+  --gutter-width: max(48px, calc(var(--gutter-number-width) + 24px));
   position: relative; flex: 1; min-height: 0; display: flex; overflow: hidden;
 }
 .editor-gutter {
   position: absolute; inset: 0 auto 0 0; z-index: 3; width: var(--gutter-width); overflow: hidden;
-  background: var(--code-bg); border-right: 1px solid var(--border); color: var(--muted);
+  background: var(--code-bg); border-right: 1px solid var(--border); color: var(--subtle);
   user-select: none; font-family: var(--mono); font-size: var(--editor-font-size); line-height: var(--editor-line-height);
 }
-#gutterInner { padding: 12px 5px 12px 0; }
+#gutterInner { padding: 10px 6px 10px 0; }
 .gutter-line, #hl .code-line { height: var(--editor-line-height); line-height: var(--editor-line-height); white-space: pre; }
 #hl .code-line { display: block; }
 .gutter-line { display: flex; align-items: center; justify-content: flex-end; gap: 2px; }
-.fold-toggle, .fold-placeholder { width: 16px; height: var(--editor-line-height); flex: none; }
+.fold-toggle, .fold-placeholder { width: 14px; height: var(--editor-line-height); flex: none; }
 .fold-toggle {
-  border: 0; background: transparent; color: var(--text); cursor: pointer; padding: 0;
-  font: inherit; font-size: 14px; font-weight: 700; line-height: var(--editor-line-height); text-align: center;
+  border: 0; background: transparent; color: var(--muted); cursor: pointer; padding: 0;
+  font: inherit; font-size: 12px; font-weight: 700; line-height: var(--editor-line-height); text-align: center;
 }
 .fold-toggle:hover { color: var(--primary); background: var(--hover); }
 .line-num { flex: 0 0 var(--gutter-number-width); text-align: right; }
 /* 解析出错的那一行：行号栏里标红（表格此时保留着上一次有效结果） */
 .gutter-line.err { background: var(--error-soft); box-shadow: inset 2px 0 0 var(--error); }
 .gutter-line.err .line-num { color: var(--error); font-weight: 600; }
+.folded-banner {
+  display: flex; align-items: center; justify-content: space-between; gap: 8px;
+  padding: 4px 12px; font-size: 11.5px; flex: none;
+  background: var(--primary-soft); border-bottom: 1px solid var(--primary-border); color: var(--primary);
+}
+.folded-banner[hidden] { display: none; }
+.folded-banner-btn {
+  border: none; background: transparent; color: inherit; font: inherit; font-weight: 600;
+  cursor: pointer; padding: 1px 4px; border-radius: 4px; flex: none;
+}
+.folded-banner-btn:hover { background: var(--hover); }
 #hl {
   position: absolute; inset: 0; margin: 0; border: none;
   font-family: var(--mono); font-size: var(--editor-font-size); line-height: var(--editor-line-height);
@@ -34,7 +45,7 @@
 }
 #hl, #jsonInput {
   /* 覆盖层与 textarea 的每个字符必须使用完全一致的字距与字形度量，否则插入光标会漂移。 */
-  padding: 12px 14px 12px calc(var(--gutter-width) + 12px);
+  padding: 10px 12px 10px calc(var(--gutter-width) + 10px);
   font-weight: 400; font-style: normal; letter-spacing: normal; word-spacing: normal;
   font-kerning: none; font-synthesis: none;
 }

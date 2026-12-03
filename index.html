@@ -56,6 +56,10 @@
         <button class="pane-action" id="btnUnfoldAll" title="展开全部层级" aria-controls="jsonEditor">展开</button>
       </span>
     </div>
+    <div class="folded-banner" id="foldedBanner" hidden>
+      <span>代码已折叠（只读预览），点击代码区或右侧按钮展开编辑</span>
+      <button class="folded-banner-btn" id="btnBannerUnfold" type="button">展开</button>
+    </div>
     <div class="editor" id="jsonEditor">
       <div class="editor-gutter" id="gutter"><div id="gutterInner"></div></div>
       <pre id="hl" aria-hidden="true"><code id="hlCode"></code></pre>
@@ -71,7 +75,7 @@
   <div class="divider" id="divider" title="拖动调整两侧宽度，双击复位"></div>
   <section class="pane pane-right">
     <div class="table-toolbar">
-      <div class="search-box"><svg class="icon" width="16" height="16" aria-hidden="true"><use href="#i-search"></use></svg><input id="searchInput" type="text" placeholder="搜索全部字段…" aria-label="搜索全部字段"></div>
+      <div class="search-box"><svg class="icon" width="14" height="14" aria-hidden="true"><use href="#i-search"></use></svg><input id="searchInput" type="text" placeholder="搜索全部字段…" aria-label="搜索全部字段"><button class="search-clear" id="btnSearchClear" type="button" hidden title="清空搜索" aria-label="清空搜索">✕</button></div>
       <button class="btn" id="btnCols" title="隐藏 / 显示指定列" aria-haspopup="menu"><svg class="icon" width="16" height="16" aria-hidden="true"><use href="#i-columns"></use></svg>列</button>
       <button class="btn" id="btnClearFilter" hidden title="清除所有列的筛选条件">清除筛选</button>
       <div class="seg" id="viewModeSeg" role="radiogroup" aria-label="嵌套数据的展示方式">

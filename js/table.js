@@ -132,11 +132,14 @@
   /* 点单元格里的开关：展开 / 收起这一张子表 */
   function toggleSub(toggle) {
     const { subKey } = toggle.dataset;
-    if (!state.subOpen.delete(subKey)) state.subOpen.add(subKey);
+    const opened = !state.subOpen.delete(subKey);
+    if (opened) state.subOpen.add(subKey);
     refresh();
-    // 重绘后原来的按钮已经不在了：把焦点还给同一个开关，键盘操作不中断
+    // 重绘后原来的按钮已经不在了：把焦点还给同一个开关，键盘操作不中断；
+    // 展开的子表从表格最左侧开始呈现，preventScroll 避免焦点把横向滚动条拉回右侧原列。
     const again = grid.querySelector(`.sub-toggle[data-sub-key="${CSS.escape(subKey)}"]`);
-    if (again) again.focus();
+    if (again) again.focus({ preventScroll: opened });
+    if (opened) $('tableWrap').scrollLeft = 0;
   }
 
   /* 数组单元格的内容：条数开关（或标签 + 开关）。 */
@@ -191,7 +194,7 @@
       return prefixSize + Math.floor((i - prefixSize) * (count - prefixSize - 1) / (maxSamples - prefixSize - 1));
     });
     const fields = cols.map((col, c) => {
-      let width = Math.max(8, textWidth(columnLabel(col)) + 8);
+      let width = Math.max(8, textWidth(columnLabel(col)) + 6);
       for (const i of sample) {
         if (width >= 52) break;
         const value = valueAt(i, c);
@@ -472,7 +475,9 @@
   function updateFooters(view) {
     updateEditorFooter();
     const filterN = activeColFilters().length + activeSubFilters().length;
-    $('btnClearFilter').hidden = !filterN;
+    const clearBtn = $('btnClearFilter');
+    clearBtn.hidden = !filterN;
+    if (filterN) clearBtn.textContent = `清除筛选 (${filterN})`;
     if (!state.hasData || state.rows.length === 0) { $('tableStats').textContent = '—'; return view; }
     const total = effectiveRows().length;
     const shown = view?.idxs.length ?? lastShownCount;

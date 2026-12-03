@@ -22,43 +22,56 @@
    字符串=green、数字/布尔/null=peach、括号逗号=overlay2。
    层次：外壳（顶栏/状态栏）最深 → 内容（编辑区/表格）→ 表头与凹槽再深一档。 */
 :root {
-  --bg: #e6e9ef; --panel: #eff1f5; --border: #ccd0da; --text: #4c4f69;
-  --muted: #6c6f85; --primary: #1e66f5; --primary-hover: #1857cc; --thead-bg: #e6e9ef;
-  --hover: #dbe4f6; --zebra: #e6e9ef; --mark: #df8e1d;   /* mark = Latte yellow（Sublime find_highlight） */
-  --error: #d20f39; --error-bg: #ecdee6; --success: #40a02b;
-  --success-soft: rgba(64, 160, 43, .16); --error-soft: rgba(210, 15, 57, .14);
+  --bg: #e6e9ef; --panel: #eff1f5; --border: #ccd0da; --border-soft: rgba(76, 79, 105, .09);
+  --text: #4c4f69; --muted: #6c6f85; --subtle: #8c8fa1;
+  --primary: #1e66f5; --primary-hover: #1857cc; --on-primary: #fff;
+  --primary-soft: rgba(30, 102, 245, .10); --primary-border: rgba(30, 102, 245, .32);
+  --thead-bg: #e6e9ef; --hover: #dbe4f6; --zebra: #e9ecf2; --mark: #df8e1d;   /* mark = Latte yellow（Sublime find_highlight） */
+  --error: #d20f39; --error-bg: #ecdee6; --error-border: rgba(210, 15, 57, .30); --success: #40a02b;
+  --success-soft: rgba(64, 160, 43, .16); --error-soft: rgba(210, 15, 57, .10);
   --focus-ring: rgba(30, 102, 245, .25);
   --selection: rgba(30, 102, 245, .25); --sel-bg: rgba(30, 102, 245, .16);
-  --table-action-text: #184cad; --table-action-border: #547bc8;
-  --table-action-bg: #e0eafe; --table-action-hover: #cdddfd;
-  --table-action-solid: #1857cc; --table-action-solid-hover: #1447a8; --table-action-on-solid: #fff;
+  --table-action-text: #184cad; --table-action-border: rgba(30, 102, 245, .34);
+  --table-action-bg: rgba(30, 102, 245, .10); --table-action-hover: rgba(30, 102, 245, .17);
+  --table-action-solid: #1e66f5; --table-action-solid-hover: #1857cc; --table-action-on-solid: #fff;
   --scrollbar-thumb: #bcc0cc; --scrollbar-thumb-hover: #acb0be;
   --code-bg: #e6e9ef;
   --json-key: #1e66f5; --json-delimiter: #7c7f93; --json-colon: #179299;
   --json-string: #40a02b; --json-literal: #fe640b;
+  --shadow-sm: 0 1px 2px rgba(76, 79, 105, .12);
+  --shadow-sub: 0 2px 8px rgba(76, 79, 105, .08);
   --shadow: 0 4px 12px rgba(76, 79, 105, .08), 0 16px 40px rgba(76, 79, 105, .14);
+  --sans: -apple-system, BlinkMacSystemFont, "Segoe UI", "PingFang SC", "Hiragino Sans GB", "Microsoft YaHei", sans-serif;
   --mono: "JetBrains Mono", ui-monospace, SFMono-Regular, "SF Mono", Menlo, Consolas, "Liberation Mono", monospace;
-  /* 编辑器字号与行高对齐本机 Sublime：font_size 15 + line_padding 4/4 → 行高 26px */
-  --editor-font-size: 15px;
-  --editor-line-height: 26px;
-  --path-row-h: 28px;
+  /* 统一紧凑字号与行高阶梯：JetBrains Mono 13px 清晰锐利且显著提升同屏密度 */
+  --ui-font-size: 12.5px;
+  --editor-font-size: 13px;
+  --editor-line-height: 21px;
+  --table-font-size: 13px;
+  --table-sub-font-size: 12px;
+  --table-row-height: 34px;
+  --path-row-h: 24px;
   --radius-s: 6px; --radius-m: 8px; --radius-l: 10px;
 }
 /* 暗色 = Catppuccin Mocha：内容区用 base、顶栏/状态栏等外壳用 crust，与 Sublime 的层次一致 */
 html[data-theme="dark"] {
-  --bg: #11111b; --panel: #1e1e2e; --border: #313244; --text: #cdd6f4;
-  --muted: #a6adc8; --primary: #89b4fa; --primary-hover: #a8c6fb; --thead-bg: #181825;
-  --hover: #292d42; --zebra: #232435; --mark: #f9e2af;
-  --error: #f38ba8; --error-bg: #372b3f; --success: #a6e3a1;
-  --success-soft: rgba(166, 227, 161, .18); --error-soft: rgba(243, 139, 168, .18);
+  --bg: #11111b; --panel: #1e1e2e; --border: #313244; --border-soft: rgba(205, 214, 244, .08);
+  --text: #cdd6f4; --muted: #a6adc8; --subtle: #6c7086;
+  --primary: #89b4fa; --primary-hover: #a8c6fb; --on-primary: #11111b;
+  --primary-soft: rgba(137, 180, 250, .14); --primary-border: rgba(137, 180, 250, .36);
+  --thead-bg: #181825; --hover: #292d42; --zebra: #232435; --mark: #f9e2af;
+  --error: #f38ba8; --error-bg: #372b3f; --error-border: rgba(243, 139, 168, .38); --success: #a6e3a1;
+  --success-soft: rgba(166, 227, 161, .18); --error-soft: rgba(243, 139, 168, .15);
   --focus-ring: rgba(137, 180, 250, .30);
   --selection: rgba(137, 180, 250, .30); --sel-bg: rgba(137, 180, 250, .20);
-  --table-action-text: #b4ceff; --table-action-border: #6281bd;
-  --table-action-bg: #252f49; --table-action-hover: #34456b;
+  --table-action-text: #89b4fa; --table-action-border: rgba(137, 180, 250, .36);
+  --table-action-bg: rgba(137, 180, 250, .14); --table-action-hover: rgba(137, 180, 250, .22);
   --table-action-solid: #89b4fa; --table-action-solid-hover: #aac8fb; --table-action-on-solid: #11111b;
   --scrollbar-thumb: #45475a; --scrollbar-thumb-hover: #585b70;
   --code-bg: #181825;
   --json-key: #89b4fa; --json-delimiter: #9399b2; --json-colon: #94e2d5;
   --json-string: #a6e3a1; --json-literal: #fab387;
+  --shadow-sm: 0 1px 2px rgba(0, 0, 0, .35);
+  --shadow-sub: 0 2px 10px rgba(0, 0, 0, .24);
   --shadow: 0 4px 12px rgba(0, 0, 0, .35), 0 16px 40px rgba(0, 0, 0, .5);
 }

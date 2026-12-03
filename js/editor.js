@@ -80,7 +80,11 @@
       hl.scrollLeft = 0;
     }
     editor.classList.toggle('is-folded', isFolded);
-    $('btnUnfoldAll').textContent = isFolded ? '展开后编辑' : '展开';
+    const unfold = $('btnUnfoldAll');
+    unfold.textContent = isFolded ? '展开后编辑' : '展开';
+    unfold.classList.toggle('is-highlight', isFolded);
+    const banner = $('foldedBanner');
+    if (banner) banner.hidden = !isFolded;
     if (isFolded) {
       const ta = $('jsonInput');
       hl.scrollTop = ta.scrollTop;
@@ -104,7 +108,7 @@
   function editorLineHeight() {
     if (!editorLineH) {
       const v = parseFloat(getComputedStyle(document.documentElement).getPropertyValue('--editor-line-height'));
-      editorLineH = v > 0 ? v : 26;
+      editorLineH = v > 0 ? v : 21;
     }
     return editorLineH;
   }
@@ -258,6 +262,7 @@
       refreshHighlight(true);
     });
     $('btnUnfoldAll').addEventListener('click', unfoldForEditing);
+    $('btnBannerUnfold')?.addEventListener('click', unfoldForEditing);
     $('hl').addEventListener('click', () => {
       if (window.getSelection?.()?.toString()) return;
       if ($('jsonEditor').classList.contains('is-folded')) unfoldForEditing();
