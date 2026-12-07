@@ -1,17 +1,17 @@
 /* 设计 token：字体、亮色（Catppuccin Latte）与暗色（Mocha）的全部颜色变量、圆角、阴影。 */
 
-/* 本地字体：JetBrains Mono（OFL 开源协议，Latin 子集），缺失字符自动逐字回退系统字体。
+/* 本地字体：OpenMono（SIL OFL 1.1 开源协议），缺失字符自动逐字回退系统字体。
    Medium 覆盖 500–700 字重，避免浏览器合成假粗体导致小字号发虚。 */
 @font-face {
-  font-family: "JetBrains Mono";
-  src: url("../assets/JetBrainsMono-Regular.woff2") format("woff2");
+  font-family: "OpenMono";
+  src: url("../assets/OpenMono-Regular.woff2") format("woff2");
   font-weight: 400;
   font-style: normal;
   font-display: swap;
 }
 @font-face {
-  font-family: "JetBrains Mono";
-  src: url("../assets/JetBrainsMono-Medium.woff2") format("woff2");
+  font-family: "OpenMono";
+  src: url("../assets/OpenMono-Medium.woff2") format("woff2");
   font-weight: 500 700;
   font-style: normal;
   font-display: swap;
@@ -42,8 +42,8 @@
   --shadow-sub: 0 2px 8px rgba(76, 79, 105, .08);
   --shadow: 0 4px 12px rgba(76, 79, 105, .08), 0 16px 40px rgba(76, 79, 105, .14);
   --sans: -apple-system, BlinkMacSystemFont, "Segoe UI", "PingFang SC", "Hiragino Sans GB", "Microsoft YaHei", sans-serif;
-  --mono: "JetBrains Mono", ui-monospace, SFMono-Regular, "SF Mono", Menlo, Consolas, "Liberation Mono", monospace;
-  /* 统一紧凑字号与行高阶梯：JetBrains Mono 13px 清晰锐利且显著提升同屏密度 */
+  --mono: "OpenMono", ui-monospace, SFMono-Regular, "SF Mono", Menlo, Consolas, "Liberation Mono", monospace;
+  /* 统一紧凑字号与行高阶梯：OpenMono 13px 清晰锐利且显著提升同屏密度 */
   --ui-font-size: 12.5px;
   --editor-font-size: 13px;
   --editor-line-height: 21px;

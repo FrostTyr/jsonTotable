@@ -53,7 +53,7 @@
 /* ── 表格 ── */
 /* contain: content —— 表格各自的重绘不牵连整页，避免一侧变更触发全量重排 */
 .table-wrap { flex: 1; min-height: 0; overflow: auto; position: relative; contain: content; }
-/* 表格使用 13px JetBrains Mono 等宽呈现数据，兼顾对齐与高密度 */
+/* 表格使用 13px OpenMono 等宽呈现数据，兼顾对齐与高密度 */
 table.grid { border-collapse: separate; border-spacing: 0; width: 100%; font-size: var(--table-font-size); font-family: var(--mono); }
 table.grid[data-tw] { table-layout: fixed; --tw-row-height: var(--table-row-height); }
 .grid[data-tw] > thead > tr > th, .grid[data-tw] > tbody > tr[data-row] > td {
