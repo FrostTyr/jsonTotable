@@ -1,18 +1,12 @@
 'use strict';
-/* core.js 的单元测试：只测纯函数，不需要浏览器。
-   运行：node --test tests/
+/* engine.js & editor.js 的纯函数单元测试：不需要浏览器。
+   运行：node --test
    （页面层面的行为——按钮、浮层、键盘——由 tests/smoke.cjs 覆盖。） */
 const { test } = require('node:test');
 const assert = require('node:assert/strict');
-const fs = require('fs');
-const path = require('path');
-const vm = require('node:vm');
 
-// core.js 是给浏览器用的经典脚本，通过 window.JT 暴露接口；这里给它一个最小的 window
-const ctx = vm.createContext({ window: {} });
-vm.runInContext(fs.readFileSync(path.join(__dirname, '..', 'js', 'core.js'), 'utf8'), ctx);
-const C = ctx.window.JT.core;
-// 另一个 realm 里造出来的对象原型不同，先序列化一遍再比较
+const C = require('../js/engine.js');
+const Ed = require('../js/editor.js');
 const plain = x => JSON.parse(JSON.stringify(x));
 
 test('esc：转义 HTML 特殊字符', () => {
@@ -50,6 +44,8 @@ test('normalizeRows：数组逐项成行，单个对象成一行，非对象包�
   assert.deepEqual(plain(C.normalizeRows([1, { a: 2 }])), [{ '值': 1 }, { a: 2 }]);
   assert.deepEqual(plain(C.normalizeRows({ a: 1 })), [{ a: 1 }]);
   assert.deepEqual(plain(C.normalizeRows('x')), [{ '值': 'x' }]);
+  const objs = [{ a: 1 }, { a: 2 }];
+  assert.equal(C.normalizeRows(objs), objs, '全对象数组零拷贝返回');
 });
 
 test('buildColumns：各行键的并集，按首次出现的顺序', () => {
@@ -63,7 +59,7 @@ test('inspectNestedArrays：数出所有非空数组，空数组不算', () => {
   assert.equal(C.inspectNestedArrays([]), 0);
 });
 
-test('deriveAll：紧凑模式用原始键做列，其余模式用拍平后的键', () => {
+test('deriveAll / discoverSchema：紧凑模式用原始键做列，其余模式用拍平后的键', () => {
   const rows = C.normalizeRows([{ a: { b: 1 }, c: 2 }, { a: { b: 3 } }]);
   const flat = C.deriveAll(rows, 'flatten');
   assert.deepEqual(plain(flat.columns), ['a.b', 'c']);
@@ -71,6 +67,19 @@ test('deriveAll：紧凑模式用原始键做列，其余模式用拍平后的�
   assert.deepEqual(plain(C.deriveAll(rows, 'badge').columns), ['a', 'c']);
   assert.equal(flat.nestedTableCount, 0);
   assert.equal(flat.rows, rows, '原始行原样带回，不复制');
+});
+
+test('discoverSchema：原型键、字面点号键与空对象均按预期访问', () => {
+  const rows = JSON.parse('[{"constructor":"甲","__proto__":1,"a.b":7,"e":{},"n":{"x":2}},{"e":{"k":1},"n":{}}]');
+  const flat = C.discoverSchema(rows, 'flatten', true);
+  assert.deepEqual(plain(flat.columns), ['constructor', '__proto__', 'a.b', 'e', 'n.x', 'e.k', 'n']);
+  assert.equal(flat.colMeta.get('constructor').get(rows[0]), '甲');
+  assert.equal(flat.colMeta.get('__proto__').get(rows[0]), 1);
+  assert.equal(flat.colMeta.get('a.b').get(rows[0]), 7);
+  assert.deepEqual(plain(flat.colMeta.get('e').get(rows[0])), {}, '空对象保留为 {}');
+  assert.equal(flat.colMeta.get('e').get(rows[1]), undefined, '非空嵌套对象在拍平列上为 undefined');
+  assert.equal(flat.colMeta.get('e.k').get(rows[1]), 1);
+  assert.deepEqual(plain(flat.colMeta.get('n').get(rows[1])), {});
 });
 
 test('columnLabel：取路径的最后一段；空列名显示为「值」', () => {
@@ -116,7 +125,6 @@ test('describeError：旧版提示补上行列，新版提示不重复，取不�
   const modern = 'Expected double-quoted property name in JSON at position 9 (line 1 column 10)';
   assert.equal(C.describeError({ message: modern }, text), modern);
   assert.equal(C.describeError({ message: 'Unexpected end of JSON input' }, text), 'Unexpected end of JSON input');
-  // Worker 回传的是纯字符串
   assert.equal(C.describeError('boom', text), 'boom');
 });
 
@@ -167,28 +175,45 @@ test('uniqueValues：去重并计数，缺失值排最后、单独标识', () =>
   assert.deepEqual(plain(collision.map(entry => [entry.label, entry.isMissing])), [['\u0000missing', false], ['— 缺失', true]]);
 });
 
+test('uniqueValues：超过 32 项纯 ASCII 走快路径时与 Intl.Collator 排序完全一致（含 13 位时间戳）', () => {
+  const vals = [
+    'a', 'A', 'b', 'a_1', 'a-1', 'a.1', 'a 1',
+    'v1', 'v2', 'v10', 'v02', 'v002', 'v100',
+    '-10', '-2', '-1', '0', '00', '1', '2', '10',
+    '1000000000001', '1000000000002', '999999999999',
+    'item_1', 'item-1', 'item.1', 'item 1', 'item1', 'itemA',
+    'z1', 'z2', 'z3', 'z4', 'z5', 'z6', 'z7',
+  ];
+  const got = C.uniqueValues(vals.map(v => ({ k: v })), 'k').map(u => u.label);
+  const exp = [...new Set(vals)].sort(C.cmpValues);
+  assert.deepEqual(got, exp);
+});
+
 test('resolvePath：沿路径取值，中途遇到 null / undefined 返回 undefined', () => {
   assert.equal(C.resolvePath({ a: [{ b: 2 }] }, ['a', 0, 'b']), 2);
   assert.equal(C.resolvePath({ a: null }, ['a', 'b']), undefined);
   assert.equal(C.resolvePath(null, ['x']), undefined);
 });
 
-test('搬进 Worker 的函数必须是具名 function 声明', () => {
-  // Worker 的源码是这些函数的 toString() 拼出来的：箭头函数转成源码后没有名字，互相调用就会失败
-  for (const name of ['isObj', 'flattenInto', 'flattenRow', 'normalizeRows', 'buildColumns', 'inspectNestedArrays', 'deriveAll']) {
-    assert.ok(C[name].toString().startsWith('function ' + name + '('), name + ' 应写成 function 声明');
+test('editor.buildLineIndex：零切分行索引与 split("\\n") 完全一致', () => {
+  const samples = [
+    '',
+    'single line',
+    '\n',
+    '\n\n\n',
+    'a\nb\nc\n',
+    'line1\r\nline222\r\nline3',
+    Array.from({ length: 600 }, (_, i) => 'row-' + i + '-' + 'x'.repeat(i % 37)).join('\n'),
+  ];
+  for (const text of samples) {
+    const idx = Ed.buildLineIndex(text);
+    const lines = text.split('\n');
+    assert.ok(idx.starts instanceof Int32Array);
+    assert.equal(idx.count, lines.length);
+    assert.equal(idx.maxLineLen, Math.max(...lines.map(l => l.length)));
+    for (let i = 0; i < lines.length; i++) {
+      const slice = text.slice(idx.starts[i], i + 1 < idx.count ? idx.starts[i + 1] - 1 : text.length);
+      assert.equal(slice, lines[i], `line ${i} mismatch`);
+    }
   }
-});
-
-test('deriveAll 在 Worker 里能独立运行：只依赖上面那几个函数', () => {
-  // 模拟 Worker：一个只带 self.postMessage 的干净环境，把源码放进去跑
-  const names = ['isObj', 'flattenInto', 'flattenRow', 'normalizeRows', 'buildColumns', 'inspectNestedArrays', 'deriveAll'];
-  const source = "'use strict';\n" + names.map(n => C[n].toString()).join('\n') +
-    '\nself.postMessage(deriveAll(normalizeRows(JSON.parse(self.__text)), "flatten"));';
-  const messages = [];
-  const worker = vm.createContext({ self: { postMessage: m => messages.push(m), __text: '[{"a":{"b":1},"c":[1,2]},2]' } });
-  vm.runInContext(source, worker);
-  assert.deepEqual(plain(messages[0].columns), ['a.b', 'c', '值']);   // 非对象元素被包成「值」列
-  assert.equal(messages[0].nestedTableCount, 1);
-  assert.equal(messages[0].rows[1]['值'], 2);
 });

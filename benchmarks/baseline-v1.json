@@ -1,0 +1,498 @@
+{
+  "meta": {
+    "timestamp": "2026-12-09T08:26:12.557Z",
+    "nodeVersion": "v25.3.0",
+    "platform": "darwin",
+    "arch": "arm64",
+    "cpus": "Apple M1 Pro",
+    "datasets": {
+      "nested10k": {
+        "rows": 10000,
+        "bytes": 3942748
+      },
+      "wide50k": {
+        "rows": 50000,
+        "bytes": 17846690
+      },
+      "editor90kb": {
+        "bytes": 91825,
+        "lines": 4983
+      },
+      "editor5mb": {
+        "bytes": 5731739,
+        "lines": 307311
+      }
+    }
+  },
+  "codebase": {
+    "perFile": [
+      {
+        "file": "index.html",
+        "lines": 153,
+        "nonEmpty": 148,
+        "bytes": 10893
+      },
+      {
+        "file": "css/base.css",
+        "lines": 68,
+        "nonEmpty": 63,
+        "bytes": 3274
+      },
+      {
+        "file": "css/editor.css",
+        "lines": 73,
+        "nonEmpty": 72,
+        "bytes": 4309
+      },
+      {
+        "file": "css/layout.css",
+        "lines": 87,
+        "nonEmpty": 83,
+        "bytes": 4555
+      },
+      {
+        "file": "css/modal.css",
+        "lines": 30,
+        "nonEmpty": 28,
+        "bytes": 1467
+      },
+      {
+        "file": "css/popover.css",
+        "lines": 59,
+        "nonEmpty": 57,
+        "bytes": 3240
+      },
+      {
+        "file": "css/table.css",
+        "lines": 226,
+        "nonEmpty": 214,
+        "bytes": 11917
+      },
+      {
+        "file": "css/tokens.css",
+        "lines": 77,
+        "nonEmpty": 75,
+        "bytes": 4543
+      },
+      {
+        "file": "js/app.js",
+        "lines": 344,
+        "nonEmpty": 320,
+        "bytes": 14249
+      },
+      {
+        "file": "js/core.js",
+        "lines": 258,
+        "nonEmpty": 225,
+        "bytes": 9852
+      },
+      {
+        "file": "js/editor.js",
+        "lines": 279,
+        "nonEmpty": 253,
+        "bytes": 11514
+      },
+      {
+        "file": "js/popover.js",
+        "lines": 353,
+        "nonEmpty": 324,
+        "bytes": 16418
+      },
+      {
+        "file": "js/selection.js",
+        "lines": 143,
+        "nonEmpty": 125,
+        "bytes": 5362
+      },
+      {
+        "file": "js/store.js",
+        "lines": 433,
+        "nonEmpty": 386,
+        "bytes": 18363
+      },
+      {
+        "file": "js/table.js",
+        "lines": 511,
+        "nonEmpty": 466,
+        "bytes": 25155
+      },
+      {
+        "file": "js/ui.js",
+        "lines": 49,
+        "nonEmpty": 42,
+        "bytes": 1683
+      }
+    ],
+    "groups": {
+      "html": {
+        "lines": 153,
+        "nonEmpty": 148,
+        "bytes": 10893
+      },
+      "css": {
+        "lines": 620,
+        "nonEmpty": 592,
+        "bytes": 33305
+      },
+      "js": {
+        "lines": 2370,
+        "nonEmpty": 2141,
+        "bytes": 102596
+      },
+      "total": {
+        "lines": 3143,
+        "nonEmpty": 2881,
+        "bytes": 146794
+      }
+    }
+  },
+  "node": {
+    "ingest_nested10k": {
+      "medianMs": 34.838,
+      "p95Ms": 50.299,
+      "minMs": 32.628,
+      "maxMs": 50.299,
+      "meanMs": 38.532,
+      "runs": 5,
+      "check": {
+        "rows": 10000,
+        "cols": 17,
+        "nestedTables": 17494,
+        "nonEmpty": 1007
+      }
+    },
+    "derive_nested10k": {
+      "medianMs": 17.451,
+      "p95Ms": 35.02,
+      "minMs": 16.191,
+      "maxMs": 35.02,
+      "meanMs": 20.572,
+      "runs": 5,
+      "check": {
+        "rows": 10000,
+        "cols": 17,
+        "nestedTables": 17494
+      }
+    },
+    "ingest_wide50k": {
+      "medianMs": 168.184,
+      "p95Ms": 210.961,
+      "minMs": 167.384,
+      "maxMs": 210.961,
+      "meanMs": 177.323,
+      "runs": 5,
+      "check": {
+        "rows": 50000,
+        "cols": 20,
+        "nonEmpty": 1197
+      }
+    },
+    "derive_wide50k": {
+      "medianMs": 85.248,
+      "p95Ms": 88.204,
+      "minMs": 83.95,
+      "maxMs": 88.204,
+      "meanMs": 85.623,
+      "runs": 5,
+      "check": {
+        "rows": 50000,
+        "cols": 20
+      }
+    },
+    "mode_switch_wide50k": {
+      "medianMs": 173.582,
+      "p95Ms": 210.312,
+      "minMs": 166.132,
+      "maxMs": 210.312,
+      "meanMs": 179.601,
+      "runs": 5,
+      "check": {
+        "badgeCols": 14,
+        "flattenCols": 20
+      }
+    },
+    "search_nested10k_rare": {
+      "medianMs": 11.54,
+      "p95Ms": 14.324,
+      "minMs": 11.187,
+      "maxMs": 14.324,
+      "meanMs": 12.316,
+      "runs": 7,
+      "check": {
+        "hits": 20
+      }
+    },
+    "search_wide50k_rare": {
+      "medianMs": 48.074,
+      "p95Ms": 49.204,
+      "minMs": 46.903,
+      "maxMs": 49.204,
+      "meanMs": 47.937,
+      "runs": 5,
+      "check": {
+        "hits": 20
+      }
+    },
+    "search_wide50k_common": {
+      "medianMs": 53.278,
+      "p95Ms": 54.346,
+      "minMs": 52.045,
+      "maxMs": 54.346,
+      "meanMs": 53.266,
+      "runs": 5,
+      "check": {
+        "hits": 5000
+      }
+    },
+    "search_wide50k_incremental": {
+      "medianMs": 155.956,
+      "p95Ms": 157.099,
+      "minMs": 152.912,
+      "maxMs": 157.099,
+      "meanMs": 155.481,
+      "runs": 5,
+      "check": {
+        "h1": 20,
+        "h2": 20,
+        "h3": 20
+      }
+    },
+    "sort_wide50k_numeric_asc": {
+      "medianMs": 30.078,
+      "p95Ms": 34.887,
+      "minMs": 28.33,
+      "maxMs": 34.887,
+      "meanMs": 31.219,
+      "runs": 5,
+      "check": {
+        "first": -4998.67,
+        "last": null,
+        "n": 50000
+      }
+    },
+    "sort_wide50k_numeric_flip": {
+      "medianMs": 29.867,
+      "p95Ms": 31.138,
+      "minMs": 29.155,
+      "maxMs": 31.138,
+      "meanMs": 29.95,
+      "runs": 5,
+      "check": {
+        "first": 94998.41,
+        "last": null
+      }
+    },
+    "sort_wide50k_string_lowcard": {
+      "medianMs": 38.619,
+      "p95Ms": 39.49,
+      "minMs": 37.74,
+      "maxMs": 39.49,
+      "meanMs": 38.714,
+      "runs": 5,
+      "check": {
+        "first": "财务部",
+        "last": "运营部"
+      }
+    },
+    "sort_wide50k_string_highcard": {
+      "medianMs": 162.847,
+      "p95Ms": 163.39,
+      "minMs": 161.926,
+      "maxMs": 163.39,
+      "meanMs": 162.721,
+      "runs": 3,
+      "check": {
+        "first": "REQ-100000",
+        "last": "REQ-149999"
+      }
+    },
+    "facets_wide50k_lowcard": {
+      "medianMs": 16.051,
+      "p95Ms": 18.764,
+      "minMs": 14.869,
+      "maxMs": 18.764,
+      "meanMs": 16.001,
+      "runs": 7,
+      "check": {
+        "uniqueCount": 10,
+        "topCount": 5000
+      }
+    },
+    "facets_wide50k_highcard": {
+      "medianMs": 190.238,
+      "p95Ms": 199.197,
+      "minMs": 188.412,
+      "maxMs": 199.197,
+      "meanMs": 192.615,
+      "runs": 3,
+      "check": {
+        "uniqueCount": 50000,
+        "first": "REQ-100000"
+      }
+    },
+    "filter_apply_and_cascade_wide50k": {
+      "medianMs": 31.851,
+      "p95Ms": 32.19,
+      "minMs": 31.668,
+      "maxMs": 32.19,
+      "meanMs": 31.907,
+      "runs": 5,
+      "check": {
+        "matchedRows": 3699,
+        "statusFacets": 6
+      }
+    },
+    "numcols_scan_wide50k": {
+      "medianMs": 42.002,
+      "p95Ms": 44.372,
+      "minMs": 41.447,
+      "maxMs": 44.372,
+      "meanMs": 42.31,
+      "runs": 7,
+      "check": {
+        "numCols": 8
+      }
+    },
+    "editor_highlight_fold_90kb": {
+      "medianMs": 4.508,
+      "p95Ms": 5.326,
+      "minMs": 4.102,
+      "maxMs": 5.326,
+      "meanMs": 4.605,
+      "runs": 5,
+      "check": {
+        "lines": 4983,
+        "folds": 880,
+        "htmlBytes": 652423
+      }
+    },
+    "editor_index_and_scroll_5mb": {
+      "medianMs": 10.682,
+      "p95Ms": 13.592,
+      "minMs": 10.572,
+      "maxMs": 13.592,
+      "meanMs": 11.274,
+      "runs": 5,
+      "check": {
+        "lines": 307311,
+        "htmlBytes": 144532
+      }
+    }
+  },
+  "chrome": {
+    "chrome_ingest_nested10k": {
+      "medianMs": 2966.1,
+      "p95Ms": 3477.2,
+      "minMs": 2714.1,
+      "maxMs": 3477.2,
+      "meanMs": 3052.467,
+      "runs": 3,
+      "ms": 2714.1,
+      "tableDomNodes": 1137,
+      "totalDomNodes": 1271,
+      "renderedRows": 36
+    },
+    "chrome_ingest_wide50k": {
+      "medianMs": 13385.4,
+      "p95Ms": 14014,
+      "minMs": 11205.9,
+      "maxMs": 14014,
+      "meanMs": 12868.433,
+      "runs": 3,
+      "ms": 13385.4,
+      "tableDomNodes": 972,
+      "totalDomNodes": 1106,
+      "renderedRows": 36
+    },
+    "chrome_search_wide50k": {
+      "medianMs": 62.3,
+      "p95Ms": 95.9,
+      "minMs": 57.8,
+      "maxMs": 95.9,
+      "meanMs": 71.06,
+      "runs": 5,
+      "statsText": "50000 行 × 20 列 · 过滤出 20 / 50000 行"
+    },
+    "chrome_sort_wide50k_num_asc": {
+      "medianMs": 77.9,
+      "p95Ms": 94.6,
+      "minMs": 68.8,
+      "maxMs": 94.6,
+      "meanMs": 80.433,
+      "runs": 3
+    },
+    "chrome_sort_wide50k_num_desc": {
+      "medianMs": 70.2,
+      "p95Ms": 87.4,
+      "minMs": 69.6,
+      "maxMs": 87.4,
+      "meanMs": 75.733,
+      "runs": 3
+    },
+    "chrome_sort_wide50k_str_asc": {
+      "medianMs": 78.8,
+      "p95Ms": 79.8,
+      "minMs": 74.2,
+      "maxMs": 79.8,
+      "meanMs": 77.6,
+      "runs": 3
+    },
+    "chrome_sort_wide50k_str_desc": {
+      "medianMs": 78.4,
+      "p95Ms": 79.8,
+      "minMs": 76,
+      "maxMs": 79.8,
+      "meanMs": 78.067,
+      "runs": 3
+    },
+    "chrome_filter_popover_lowcard": {
+      "medianMs": 32.6,
+      "p95Ms": 33,
+      "minMs": 32.5,
+      "maxMs": 33,
+      "meanMs": 32.7,
+      "runs": 3
+    },
+    "chrome_filter_popover_highcard": {
+      "medianMs": 215.7,
+      "p95Ms": 227.8,
+      "minMs": 199.1,
+      "maxMs": 227.8,
+      "meanMs": 214.2,
+      "runs": 3
+    },
+    "chrome_table_scroll_frame_wide50k": {
+      "medianMs": 33.45,
+      "p95Ms": 50.8,
+      "minMs": 28.2,
+      "maxMs": 90.2,
+      "meanMs": 40.55,
+      "runs": 30
+    },
+    "chrome_editor_highlight_90kb": {
+      "medianMs": 149.4,
+      "p95Ms": 165,
+      "minMs": 148.9,
+      "maxMs": 165,
+      "meanMs": 154.433,
+      "runs": 3,
+      "hlDomNodes": 24908
+    },
+    "chrome_editor_load_5mb": {
+      "medianMs": 2176.5,
+      "p95Ms": 2609.2,
+      "minMs": 2116.2,
+      "maxMs": 2609.2,
+      "meanMs": 2300.633,
+      "runs": 3
+    },
+    "chrome_editor_scroll_5mb": {
+      "medianMs": 105.25,
+      "p95Ms": 168.5,
+      "minMs": 87.3,
+      "maxMs": 168.5,
+      "meanMs": 110.445,
+      "runs": 20
+    }
+  }
+}

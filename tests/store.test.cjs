@@ -1,21 +1,18 @@
 'use strict';
-/* store.js 的单元测试：数据层不碰页面，所以不需要浏览器就能测整条"转换 → 状态 → 视图"的流程。
-   运行：node --test tests/ */
+/* engine.js 状态与查询层的单元测试：零 DOM 依赖，直接测整条"转换 → 状态 → 筛选/排序/搜索/子表/导出"链路。
+   运行：node --test */
 const { test } = require('node:test');
 const assert = require('node:assert/strict');
 const fs = require('fs');
 const path = require('path');
 const vm = require('node:vm');
 
-// 按页面里的顺序加载 core → ui → store。没有 document、没有 Worker（大文档会走同步解析的兜底路径）
 function loadContext(globals = {}) {
   const ctx = vm.createContext({ window: {}, setTimeout, clearTimeout, ...globals });
-  for (const f of ['core.js', 'ui.js', 'store.js']) {
-    vm.runInContext(fs.readFileSync(path.join(__dirname, '..', 'js', f), 'utf8'), ctx, { filename: f });
-  }
+  vm.runInContext(fs.readFileSync(path.join(__dirname, '..', 'js', 'engine.js'), 'utf8'), ctx, { filename: 'engine.js' });
   return ctx;
 }
-const { core: C, store: S } = loadContext().window.JT;
+const { engine: E, core: C, store: S } = loadContext().window.JT;
 const plain = x => JSON.parse(JSON.stringify(x));
 
 // 每个用例都从干净的状态开始，并记录数据层发出的事件
@@ -30,6 +27,11 @@ function fresh() {
   events.length = 0;
   return events;
 }
+
+test('模块别名：JT.engine === JT.core === JT.store', () => {
+  assert.equal(E, C);
+  assert.equal(E, S);
+});
 
 test('转换：解析成功后数据、列、嵌套子表数都就位，并发一次 change', () => {
   const events = fresh();
@@ -73,13 +75,11 @@ test('转换：单个对象成一行，非对象元素包成「值」列，空�
 
 test('两个入口不能混用：用户触发会作废进行中的任务，过期的防抖回调什么都不做', () => {
   fresh();
-  // 这正是当初"转换按钮失效"的根源：把别的东西（事件对象）当成 epoch 传进来
   const stale = S.nextEpoch();
   S.requestConvert('[{"a":"新"}]');
   S.runConvert(stale, '[{"a":"旧"}]');          // 旧输入的防抖回调此时才触发
   assert.equal(S.state.rows[0].a, '新', '过期回调不应覆盖新数据');
   assert.equal(S.nextEpoch() > stale, true);
-  // 没有传文本的 requestConvert 等于清空——所以调用方必须传
   S.runConvert(S.nextEpoch(), '[{"a":1}]');
   assert.equal(S.state.rows.length, 1);
 });
@@ -144,15 +144,15 @@ test('视图计算：搜索、列筛选、排序（空值恒排最后）、隐�
   fresh();
   S.requestConvert('[{"n":"apple","v":10},{"n":"banana","v":2},{"n":"cherry","v":null}]');
   S.state.sort = { col: 'v', dir: 1 };
-  assert.deepEqual(plain(S.currentView().idxs), [1, 0, 2], '升序：2、10、null');
+  assert.deepEqual(plain(Array.from(S.currentView().idxs)), [1, 0, 2], '升序：2、10、null');
   S.state.sort.dir = -1;
-  assert.deepEqual(plain(S.currentView().idxs), [0, 1, 2], '降序：10、2、null——空值仍然在最后');
+  assert.deepEqual(plain(Array.from(S.currentView().idxs)), [0, 1, 2], '降序：10、2、null——空值仍然在最后');
   S.state.sort = { col: null, dir: 0 };
   S.state.search = 'AN';
-  assert.deepEqual(plain(S.currentView().idxs), [1], '只有 banana 含 an；大写查询也要能匹配');
+  assert.deepEqual(plain(Array.from(S.currentView().idxs)), [1], '只有 banana 含 an；大写查询也要能匹配');
   S.state.search = '';
   S.state.colFilters = { n: { contains: '', off: new Set(['apple']) } };
-  assert.deepEqual(plain(S.currentView().idxs), [1, 2], '取消勾选的值被排除');
+  assert.deepEqual(plain(Array.from(S.currentView().idxs)), [1, 2], '取消勾选的值被排除');
   S.state.hiddenCols.add('v');
   assert.deepEqual(plain(S.currentView().cols), ['n']);
   assert.deepEqual(plain(S.buildTsv(S.currentView()).split('\n')), ['n', 'banana', 'cherry']);
@@ -169,16 +169,16 @@ test('文本包含：主表和子表均跳过缺失值，真实字符串仍匹�
   S.subFilterStore(scope).v = filter;
   for (const term of ['missing', 'm', 'MISSING']) {
     filter.contains = term;
-    assert.deepEqual(plain(S.filteredRowIdxs()), [1, 2]);
+    assert.deepEqual(plain(Array.from(S.filteredRowIdxs())), [1, 2]);
     assert.deepEqual(plain(S.matchingSubIndexes(rows, scope)), [1, 2]);
   }
   filter.contains = '';
   filter.off.add(C.MISSING_KEY);
-  assert.deepEqual(plain(S.filteredRowIdxs()), [1, 2, 3, 4]);
+  assert.deepEqual(plain(Array.from(S.filteredRowIdxs())), [1, 2, 3, 4]);
   assert.deepEqual(plain(S.matchingSubIndexes(rows, scope)), [1, 2, 3, 4]);
 });
 
-test('视图排序：混合类型沿用比较规则，每次排序只序列化各对象或数组一次', () => {
+test('视图排序：混合类型沿用比较规则，每个对象或数组最多只序列化一次', () => {
   const ctx = loadContext();
   const store = ctx.window.JT.store;
   const rows = [{ v: [10] }, { v: { a: 2 } }, { v: -2 }, { v: 10 }, { v: 'v2' },
@@ -203,7 +203,10 @@ test('视图排序：混合类型沿用比较规则，每次排序只序列化�
       return dir * C.cmpValues(a, b);
     });
     assert.deepEqual(Array.from(store.currentView().idxs), expected);
-    assert.deepEqual(Array.from(counter.values()), [1, 1, 1, 1]);
+    const counts = Array.from(counter.values());
+    assert.ok(counts.every(n => n === 1), `dir=${dir} 每个复合值最多序列化一次，实际: ${JSON.stringify(counts)}`);
+    if (dir === 1) assert.equal(counts.length, 4, '首次排序每个复合值各序列化一次');
+    else assert.equal(counts.length, 0, '复用已建字典，反向排序无需再次序列化');
   }
 });
 
@@ -244,66 +247,76 @@ test('徽标子表的候选值使用原始列，直接嵌套的数组也可筛�
   assert.equal(S.buildTsv(S.currentView()), 'items\tmatrix\n"[{""a"":{""b"":1}},{""a"":{""b"":2}},7]"\t"[[""y""],[""z""]]"');
 });
 
-test('没有 Worker 时，大文档走同步解析的兜底路径', () => {
+test('columnFacets：支持未筛选缓存、级联筛选直方图、搜索与 >500 截断后的完整 allKeys()', () => {
+  fresh();
+  const rows = Array.from({ length: 505 }, (_, i) => ({
+    dept: i % 2 === 0 ? 'A' : 'B',
+    name: i < 501 ? '匹配-' + i : '保留-' + i,
+  }));
+  S.requestConvert(JSON.stringify(rows));
+
+  const full = S.columnFacets('name', { query: '匹配', limit: 500 });
+  assert.equal(full.total, 505);
+  assert.equal(full.matched, 501);
+  assert.equal(full.items.length, 500);
+  assert.equal(full.allKeys().length, 501, 'allKeys() 必须返回完整 501 项而不被 limit 截断');
+
+  // 级联：按 dept=A 筛选后，name 列的候选计数只含偶数行，但 dept 列自身不受自身条件影响
+  S.state.colFilters = { dept: { contains: '', off: new Set(['B']) } };
+  const cascaded = S.columnFacets('name', { query: '匹配', limit: 500 });
+  assert.equal(cascaded.matched, 251, '偶数 0..500 共 251 项');
+  assert.equal(cascaded.items.every(u => u.count === 1), true);
+  const selfFacet = S.columnFacets('dept');
+  assert.deepEqual(plain(selfFacet.items.map(u => [u.label, u.count])), [['A', 253], ['B', 252]]);
+});
+
+test('搜索语料与前缀缩窄：连续输入、回退及隐藏列均返回准确行集合', () => {
+  fresh();
+  S.requestConvert(JSON.stringify([
+    { a: 'alpha', b: 'secret' },
+    { a: 'alpine', b: 'normal' },
+    { a: 'beta', b: 'secret' },
+  ]));
+  S.state.search = 'al';
+  assert.deepEqual(plain(Array.from(S.filteredRowIdxs())), [0, 1]);
+  S.state.search = 'alp';
+  assert.deepEqual(plain(Array.from(S.filteredRowIdxs())), [0, 1]);
+  S.state.search = 'alpi';
+  assert.deepEqual(plain(Array.from(S.filteredRowIdxs())), [1]);
+  S.state.search = 'secret';
+  assert.deepEqual(plain(Array.from(S.filteredRowIdxs())), [0, 2]);
+  S.state.hiddenCols.add('b');
+  assert.deepEqual(plain(Array.from(S.filteredRowIdxs())), [], '隐藏列不再参与搜索');
+});
+
+test('大文档直解与采样后兜底：4000 行同步解析，未采样行含非数字或新列时排序与全量 Schema 均正确', () => {
   const events = fresh();
   const N = 4000;
   const text = JSON.stringify(Array.from({ length: N }, (_, i) => ({ id: i, name: 'name-' + i, value: i * 1.5, flag: i % 2 === 0, tag: 't' + (i % 7) })));
-  assert.ok(text.length >= 250000, '测试数据要超过 Worker 的阈值，实际 ' + text.length);
+  assert.ok(text.length >= 250000, '测试数据要超过 250KB，实际 ' + text.length);
   S.requestConvert(text);
   assert.equal(S.state.rows.length, N);
   assert.equal(S.state.columns.length, 5);
   assert.deepEqual(plain(events), ['convertStart', 'change']);
-});
 
-test('Worker 的 Blob URL 首次响应、报错、取消或构造失败时只释放一次', async () => {
-  const sources = [], revoked = [], workers = [];
-  let failToConstruct = false;
-  class Worker {
-    constructor(url) {
-      if (failToConstruct) throw new Error('Worker unavailable');
-      this.url = url;
-      this.terminated = 0;
-      workers.push(this);
-    }
-    postMessage(job) { this.job = job; }
-    terminate() { this.terminated++; }
-  }
-  const { store } = loadContext({ Worker, Blob, URL: {
-    createObjectURL(blob) { return `blob:${sources.push(blob)}`; },
-    revokeObjectURL(url) { revoked.push(url); },
-  } }).window.JT;
-  const text = JSON.stringify([{ a: 'x'.repeat(250000) }]);
-  store.requestConvert(text);
-  assert.deepEqual(revoked, [], '构造后等待首次响应');
-  const self = { postMessage: data => workers[0].onmessage({ data }) };
-  const source = await sources[0].text();
-  assert.match(source, /function workerOnMessage\(/);
-  vm.runInNewContext(source, { self });
-  self.onmessage({ data: workers[0].job });
-  assert.deepEqual(revoked, ['blob:1']);
-  assert.equal(store.state.rows[0].a.length, 250000, '拼接后的 Worker 源码可独立运行');
-  store.requestConvert(text);
-  assert.equal(workers.length, 1, '成功后复用 Worker');
-  store.cancelPendingParse();
-  assert.equal(workers[0].terminated, 1);
-  assert.deepEqual(revoked, ['blob:1']);
+  // 1500 行中第 500 行（未落在初始 256 采样内）同时带非数字值和迟到列
+  const rows = Array.from({ length: 1500 }, (_, i) => (i === 500 ? { x: 'oops', late: 'yes' } : { x: i }));
+  S.requestConvert(JSON.stringify(rows));
+  assert.equal(S.state.schemaComplete, false);
+  S.state.sort = { col: 'x', dir: 1 };
+  const sorted = Array.from(S.currentView().idxs);
+  const expected = rows.map((_, i) => i).sort((a, b) => C.cmpValues(rows[a].x, rows[b].x));
+  assert.deepEqual(sorted, expected, '未采样行出现非数字时排序仍与 cmpValues 一致');
+  assert.equal(S.ensureFullSchema(), true, 'ensureFullSchema 应发现迟到列');
+  assert.ok(S.state.columns.includes('late'));
+  assert.equal(S.state.schemaComplete, true);
 
-  store.requestConvert(text);
-  assert.deepEqual(revoked, ['blob:1']);
-  workers[1].onerror();
-  workers[1].onerror();
-  assert.deepEqual(revoked, ['blob:1', 'blob:2']);
-  assert.equal(workers[1].terminated, 1);
-  assert.equal(store.state.rows[0].a.length, 250000, '异步加载失败后同步解析');
-
-  store.requestConvert(text);
-  store.cancelPendingParse();
-  workers[2].onmessage({ data: { epoch: workers[2].job.epoch } });
-  assert.deepEqual(revoked, ['blob:1', 'blob:2', 'blob:3'], '取消后迟到的消息不会重复释放');
-  assert.equal(workers[2].terminated, 1);
-
-  failToConstruct = true;
-  store.requestConvert(text);
-  assert.deepEqual(revoked, ['blob:1', 'blob:2', 'blob:3', 'blob:4']);
-  assert.equal(store.state.rows[0].a.length, 250000, '构造失败后同步解析');
+  // 数值列升降序翻转：O(N) 缓存翻转保持相等值原有顺序且空值仍在末尾
+  S.requestConvert(JSON.stringify([
+    { id: 0, v: 2 }, { id: 1, v: null }, { id: 2, v: 1 }, { id: 3, v: 2 }, { id: 4, v: 1 }, { id: 5 },
+  ]));
+  S.state.sort = { col: 'v', dir: 1 };
+  assert.deepEqual(Array.from(S.currentView().idxs), [2, 4, 0, 3, 1, 5], '升序保留同值顺序，空值排最后');
+  S.state.sort = { col: 'v', dir: -1 };
+  assert.deepEqual(Array.from(S.currentView().idxs), [0, 3, 2, 4, 1, 5], '降序翻转仍保留同值顺序，空值排最后');
 });

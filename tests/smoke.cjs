@@ -56,8 +56,11 @@ const KEYS = { ArrowRight: 39, ArrowLeft: 37, Enter: 13, Escape: 27 };
 
     let seq = 0;
     const pending = new Map();
+    const consoleErrors = [];
     ws.onmessage = ({ data }) => {
       const m = JSON.parse(data);
+      if (m.method === 'Runtime.exceptionThrown') consoleErrors.push(m.params.exceptionDetails?.exception?.description || m.params.exceptionDetails?.text || 'uncaught exception');
+      if (m.method === 'Runtime.consoleAPICalled' && m.params.type === 'error') consoleErrors.push(m.params.args.map(a => a.value ?? a.description).join(' '));
       const p = pending.get(m.id);
       if (!p) return;
       pending.delete(m.id);
@@ -94,6 +97,7 @@ const KEYS = { ArrowRight: 39, ArrowLeft: 37, Enter: 13, Escape: 27 };
     const dividerPoint = () => evaluate('(() => { const r = document.getElementById("divider").getBoundingClientRect(); return { x: r.left + r.width / 2, y: r.top + 60 }; })()');
 
     await send('Page.enable');
+    await send('Runtime.enable');
     await send('Page.navigate', { url: PAGE });
 
     // ① 页面内的测试。按真实时间等：Worker 解析、防抖定时器都按真实节奏进行
@@ -150,6 +154,7 @@ const KEYS = { ArrowRight: 39, ArrowLeft: 37, Enter: 13, Escape: 27 };
     await press(cell.x, cell.y, 2);
     const copied = await evaluate('window.__copied');
     report(copied === '上海', '双击单元格复制内容（降序后首行是「上海」）', '复制到的是 ' + JSON.stringify(copied));
+    report(consoleErrors.length === 0, '全程零控制台错误与未捕获异常', consoleErrors.join(' | '));
 
     console.log(failed ? '\n共 ' + failed + ' 项失败' : '\n全部通过');
     await finish(failed ? 1 : 0);

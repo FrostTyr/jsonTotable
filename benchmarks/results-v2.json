@@ -1,0 +1,484 @@
+{
+  "meta": {
+    "timestamp": "2026-12-09T09:07:36.830Z",
+    "nodeVersion": "v25.3.0",
+    "platform": "darwin",
+    "arch": "arm64",
+    "cpus": "Apple M1 Pro",
+    "datasets": {
+      "nested10k": {
+        "rows": 10000,
+        "bytes": 3942748
+      },
+      "wide50k": {
+        "rows": 50000,
+        "bytes": 17846690
+      },
+      "editor90kb": {
+        "bytes": 91825,
+        "lines": 4983
+      },
+      "editor5mb": {
+        "bytes": 5731739,
+        "lines": 307311
+      }
+    }
+  },
+  "codebase": {
+    "perFile": [
+      {
+        "file": "index.html",
+        "lines": 98,
+        "nonEmpty": 98,
+        "bytes": 9579
+      },
+      {
+        "file": "css/style.css",
+        "lines": 276,
+        "nonEmpty": 262,
+        "bytes": 25978
+      },
+      {
+        "file": "js/app.js",
+        "lines": 125,
+        "nonEmpty": 116,
+        "bytes": 10059
+      },
+      {
+        "file": "js/editor.js",
+        "lines": 159,
+        "nonEmpty": 151,
+        "bytes": 8769
+      },
+      {
+        "file": "js/engine.js",
+        "lines": 329,
+        "nonEmpty": 321,
+        "bytes": 25659
+      },
+      {
+        "file": "js/overlay.js",
+        "lines": 133,
+        "nonEmpty": 124,
+        "bytes": 13102
+      },
+      {
+        "file": "js/table.js",
+        "lines": 239,
+        "nonEmpty": 232,
+        "bytes": 22087
+      }
+    ],
+    "groups": {
+      "html": {
+        "lines": 98,
+        "nonEmpty": 98,
+        "bytes": 9579
+      },
+      "css": {
+        "lines": 276,
+        "nonEmpty": 262,
+        "bytes": 25978
+      },
+      "js": {
+        "lines": 985,
+        "nonEmpty": 944,
+        "bytes": 79676
+      },
+      "total": {
+        "lines": 1359,
+        "nonEmpty": 1304,
+        "bytes": 115233
+      }
+    }
+  },
+  "node": {
+    "ingest_nested10k": {
+      "medianMs": 20.723,
+      "p95Ms": 30.364,
+      "minMs": 19.98,
+      "maxMs": 30.364,
+      "meanMs": 23.247,
+      "runs": 5,
+      "check": {
+        "rows": 10000,
+        "cols": 17,
+        "nestedTables": 442,
+        "nonEmpty": 1007
+      }
+    },
+    "derive_nested10k": {
+      "medianMs": 0.596,
+      "p95Ms": 1.392,
+      "minMs": 0.58,
+      "maxMs": 1.392,
+      "meanMs": 0.782,
+      "runs": 5,
+      "check": {
+        "rows": 10000,
+        "cols": 17,
+        "nestedTables": 442
+      }
+    },
+    "ingest_wide50k": {
+      "medianMs": 97.34,
+      "p95Ms": 150.324,
+      "minMs": 83.758,
+      "maxMs": 150.324,
+      "meanMs": 104.966,
+      "runs": 5,
+      "check": {
+        "rows": 50000,
+        "cols": 20,
+        "nonEmpty": 1197
+      }
+    },
+    "derive_wide50k": {
+      "medianMs": 0.577,
+      "p95Ms": 0.7,
+      "minMs": 0.414,
+      "maxMs": 0.7,
+      "meanMs": 0.56,
+      "runs": 5,
+      "check": {
+        "rows": 50000,
+        "cols": 20
+      }
+    },
+    "mode_switch_wide50k": {
+      "medianMs": 0.001,
+      "p95Ms": 0.018,
+      "minMs": 0.001,
+      "maxMs": 0.018,
+      "meanMs": 0.005,
+      "runs": 5,
+      "check": {
+        "badgeCols": 14,
+        "flattenCols": 20
+      }
+    },
+    "search_nested10k_rare": {
+      "medianMs": 0.42,
+      "p95Ms": 0.483,
+      "minMs": 0.415,
+      "maxMs": 0.483,
+      "meanMs": 0.43,
+      "runs": 7,
+      "check": {
+        "hits": 20
+      }
+    },
+    "search_wide50k_cold_first": {
+      "medianMs": 135.109,
+      "p95Ms": 171.411,
+      "minMs": 130.334,
+      "maxMs": 171.411,
+      "meanMs": 145.618,
+      "runs": 3
+    },
+    "search_wide50k_rare": {
+      "medianMs": 1.865,
+      "p95Ms": 2.228,
+      "minMs": 1.833,
+      "maxMs": 2.228,
+      "meanMs": 1.956,
+      "runs": 7,
+      "check": {
+        "hits": 20
+      }
+    },
+    "search_wide50k_common": {
+      "medianMs": 0.643,
+      "p95Ms": 1.24,
+      "minMs": 0.621,
+      "maxMs": 1.24,
+      "meanMs": 0.741,
+      "runs": 7,
+      "check": {
+        "hits": 5000
+      }
+    },
+    "search_wide50k_incremental": {
+      "medianMs": 4.573,
+      "p95Ms": 4.696,
+      "minMs": 4.467,
+      "maxMs": 4.696,
+      "meanMs": 4.583,
+      "runs": 5,
+      "check": {
+        "h1": 20,
+        "h2": 20,
+        "h3": 20
+      }
+    },
+    "sort_wide50k_numeric_asc": {
+      "medianMs": 18.38,
+      "p95Ms": 23.528,
+      "minMs": 16.215,
+      "maxMs": 23.528,
+      "meanMs": 18.569,
+      "runs": 5,
+      "check": {
+        "first": -4998.67,
+        "last": null,
+        "n": 50000
+      }
+    },
+    "sort_wide50k_numeric_flip": {
+      "medianMs": 0.261,
+      "p95Ms": 2.366,
+      "minMs": 0.225,
+      "maxMs": 2.366,
+      "meanMs": 0.677,
+      "runs": 5,
+      "check": {
+        "first": 94998.41,
+        "last": null
+      }
+    },
+    "sort_wide50k_string_lowcard": {
+      "medianMs": 8.211,
+      "p95Ms": 15.973,
+      "minMs": 7.844,
+      "maxMs": 15.973,
+      "meanMs": 9.932,
+      "runs": 5,
+      "check": {
+        "first": "财务部",
+        "last": "运营部"
+      }
+    },
+    "sort_wide50k_string_lowcard_flip": {
+      "medianMs": 0.248,
+      "p95Ms": 2.552,
+      "minMs": 0.233,
+      "maxMs": 2.552,
+      "meanMs": 0.706,
+      "runs": 5
+    },
+    "sort_wide50k_string_highcard": {
+      "medianMs": 88.469,
+      "p95Ms": 90.019,
+      "minMs": 71.349,
+      "maxMs": 90.019,
+      "meanMs": 83.279,
+      "runs": 3,
+      "check": {
+        "first": "REQ-100000",
+        "last": "REQ-149999"
+      }
+    },
+    "sort_wide50k_string_highcard_flip": {
+      "medianMs": 1.315,
+      "p95Ms": 1.473,
+      "minMs": 1.112,
+      "maxMs": 1.473,
+      "meanMs": 1.3,
+      "runs": 3
+    },
+    "facets_wide50k_lowcard_cold": {
+      "medianMs": 8.348,
+      "p95Ms": 9.222,
+      "minMs": 7.033,
+      "maxMs": 9.222,
+      "meanMs": 8.259,
+      "runs": 5
+    },
+    "facets_wide50k_lowcard": {
+      "medianMs": 0.002,
+      "p95Ms": 0.015,
+      "minMs": 0.001,
+      "maxMs": 0.015,
+      "meanMs": 0.005,
+      "runs": 7,
+      "check": {
+        "uniqueCount": 10,
+        "topCount": 5000
+      }
+    },
+    "facets_wide50k_highcard_cold": {
+      "medianMs": 68.996,
+      "p95Ms": 80.387,
+      "minMs": 62.207,
+      "maxMs": 80.387,
+      "meanMs": 70.53,
+      "runs": 3
+    },
+    "facets_wide50k_highcard": {
+      "medianMs": 0.001,
+      "p95Ms": 0.002,
+      "minMs": 0.001,
+      "maxMs": 0.002,
+      "meanMs": 0.001,
+      "runs": 7,
+      "check": {
+        "uniqueCount": 50000,
+        "first": "REQ-100000"
+      }
+    },
+    "filter_apply_and_cascade_wide50k": {
+      "medianMs": 0.765,
+      "p95Ms": 1.053,
+      "minMs": 0.706,
+      "maxMs": 1.053,
+      "meanMs": 0.827,
+      "runs": 7,
+      "check": {
+        "matchedRows": 3699,
+        "statusFacets": 6
+      }
+    },
+    "numcols_scan_wide50k": {
+      "medianMs": 0.002,
+      "p95Ms": 0.01,
+      "minMs": 0.002,
+      "maxMs": 0.01,
+      "meanMs": 0.003,
+      "runs": 7,
+      "check": {
+        "numCols": 8
+      }
+    },
+    "editor_highlight_fold_90kb": {
+      "medianMs": 0.165,
+      "p95Ms": 0.184,
+      "minMs": 0.125,
+      "maxMs": 0.184,
+      "meanMs": 0.159,
+      "runs": 7,
+      "check": {
+        "lines": 4983,
+        "renderedLines": 55,
+        "htmlBytes": 7088
+      }
+    },
+    "editor_index_and_scroll_5mb": {
+      "medianMs": 6.29,
+      "p95Ms": 6.617,
+      "minMs": 6.06,
+      "maxMs": 6.617,
+      "meanMs": 6.31,
+      "runs": 5,
+      "check": {
+        "lines": 307311,
+        "htmlBytes": 144532
+      }
+    }
+  },
+  "chrome": {
+    "chrome_ingest_nested10k": {
+      "medianMs": 3840.8,
+      "p95Ms": 4262.3,
+      "minMs": 3568.2,
+      "maxMs": 4262.3,
+      "meanMs": 3890.433,
+      "runs": 3,
+      "ms": 3568.2,
+      "tableDomNodes": 1101,
+      "totalDomNodes": 1230,
+      "renderedRows": 33
+    },
+    "chrome_ingest_wide50k": {
+      "medianMs": 14389.2,
+      "p95Ms": 14723.1,
+      "minMs": 13225.6,
+      "maxMs": 14723.1,
+      "meanMs": 14112.633,
+      "runs": 3,
+      "ms": 13225.6,
+      "tableDomNodes": 949,
+      "totalDomNodes": 1078,
+      "renderedRows": 33
+    },
+    "chrome_search_wide50k": {
+      "medianMs": 28.5,
+      "p95Ms": 29.5,
+      "minMs": 22,
+      "maxMs": 29.5,
+      "meanMs": 27.46,
+      "runs": 5,
+      "statsText": "50000 行 × 20 列 · 过滤出 20 / 50000 行"
+    },
+    "chrome_sort_wide50k_num_asc": {
+      "medianMs": 31.9,
+      "p95Ms": 49.2,
+      "minMs": 31.8,
+      "maxMs": 49.2,
+      "meanMs": 37.633,
+      "runs": 3
+    },
+    "chrome_sort_wide50k_num_desc": {
+      "medianMs": 32.1,
+      "p95Ms": 32.1,
+      "minMs": 32.1,
+      "maxMs": 32.1,
+      "meanMs": 32.1,
+      "runs": 3
+    },
+    "chrome_sort_wide50k_str_asc": {
+      "medianMs": 32.7,
+      "p95Ms": 32.9,
+      "minMs": 31.6,
+      "maxMs": 32.9,
+      "meanMs": 32.4,
+      "runs": 3
+    },
+    "chrome_sort_wide50k_str_desc": {
+      "medianMs": 32.1,
+      "p95Ms": 33.3,
+      "minMs": 32,
+      "maxMs": 33.3,
+      "meanMs": 32.467,
+      "runs": 3
+    },
+    "chrome_filter_popover_lowcard": {
+      "medianMs": 32.5,
+      "p95Ms": 32.7,
+      "minMs": 32.3,
+      "maxMs": 32.7,
+      "meanMs": 32.5,
+      "runs": 3
+    },
+    "chrome_filter_popover_highcard": {
+      "medianMs": 32.3,
+      "p95Ms": 86.6,
+      "minMs": 31.8,
+      "maxMs": 86.6,
+      "meanMs": 50.233,
+      "runs": 3
+    },
+    "chrome_table_scroll_frame_wide50k": {
+      "medianMs": 33.3,
+      "p95Ms": 50.7,
+      "minMs": 27.4,
+      "maxMs": 72.6,
+      "meanMs": 35.017,
+      "runs": 30
+    },
+    "chrome_editor_highlight_90kb": {
+      "medianMs": 48.9,
+      "p95Ms": 71.7,
+      "minMs": 48.9,
+      "maxMs": 71.7,
+      "meanMs": 56.5,
+      "runs": 3,
+      "hlDomNodes": 209
+    },
+    "chrome_editor_load_5mb": {
+      "medianMs": 2546.8,
+      "p95Ms": 2643,
+      "minMs": 2471,
+      "maxMs": 2643,
+      "meanMs": 2553.6,
+      "runs": 3
+    },
+    "chrome_editor_scroll_5mb": {
+      "medianMs": 113.45,
+      "p95Ms": 367.6,
+      "minMs": 104.4,
+      "maxMs": 367.6,
+      "meanMs": 131.585,
+      "runs": 20
+    }
+  }
+}

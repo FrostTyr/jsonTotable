@@ -76,25 +76,30 @@
       eq($('btnConvert').hidden, true, '开启自动转换后按钮应隐藏');
     });
 
-    await test('关闭自动转换取消防抖任务和进行中的 Worker', async () => {
-      load('[{"n":"原表"}]');
-      $('jsonInput').value = '[{"n":"防抖任务"}]';
-      input($('jsonInput'));
-      $('autoConvert').click();
-      await sleep(400);
-      eq(state().rows[0].n, '原表', '关闭后旧定时器不应转换');
-      const large = JSON.stringify([{ n: 'x'.repeat(250000) }]);
-      $('jsonInput').value = large;
-      $('autoConvert').click();
-      ok($('statusText').textContent.startsWith('正在解析'), 'Worker 开始解析');
-      $('autoConvert').click();
-      await sleep(100);
-      eq(state().rows[0].n, '原表', '关闭后旧 Worker 不应更新表格');
-      ok($('status').classList.contains('ok'), '取消后恢复有效状态');
-      $('jsonInput').value = '[{"n":"手动转换"}]';
-      $('btnConvert').click();
-      eq(state().rows[0].n, '手动转换', '仍可手动转换');
-      $('autoConvert').click();
+    await test('关闭自动转换取消防抖任务与大文档解析提示', async () => {
+      try {
+        load('[{"n":"原表"}]');
+        $('jsonInput').value = '[{"n":"防抖任务"}]';
+        input($('jsonInput'));
+        $('autoConvert').click();
+        await sleep(400);
+        eq(state().rows[0].n, '原表', '关闭后旧定时器不应转换');
+        $('jsonInput').value = '[{"n":"原表"}]';
+        $('autoConvert').click();
+        const large = JSON.stringify([{ n: 'x'.repeat(250000) }]);
+        $('jsonInput').value = large;
+        input($('jsonInput'));
+        ok($('statusText').textContent.startsWith('正在解析'), '大文档输入进入防抖解析提示');
+        $('autoConvert').click();
+        await sleep(600);
+        eq(state().rows[0].n, '原表', '关闭后大文档防抖任务不应更新表格');
+        ok($('status').classList.contains('ok'), '取消后恢复有效状态');
+        $('jsonInput').value = '[{"n":"手动转换"}]';
+        $('btnConvert').click();
+        eq(state().rows[0].n, '手动转换', '仍可手动转换');
+      } finally {
+        if (!$('autoConvert').checked) $('autoConvert').click();
+      }
     });
 
     await test('JSON 出错：表格保留上一次有效结果，行号栏标出出错行，点状态可跳转', () => {
@@ -663,8 +668,8 @@
       load('{"s":"x","n":2,"b":true,"c":false,"d":null}');
       const colors = theme => {
         const expected = theme === 'dark'
-          ? ['137, 180, 250', '147, 153, 178', '148, 226, 213', '166, 227, 161', '250, 179, 135']
-          : ['30, 102, 245', '124, 127, 147', '23, 146, 153', '64, 160, 43', '254, 100, 11'];
+          ? ['122, 168, 255', '118, 128, 153', '103, 216, 232', '92, 224, 160', '255, 178, 107']
+          : ['37, 99, 235', '107, 114, 128', '14, 116, 144', '21, 128, 61', '217, 93, 11'];
         for (const [name, i] of Object.entries({ key: 0, q: 1, punct: 1, colon: 2, str: 3, num: 4, true: 4, false: 4, null: 4 })) {
           eq(getComputedStyle(document.querySelector('#hlCode .j-' + name)).color, `rgb(${expected[i]})`, '保留语法颜色 ' + name);
         }
@@ -678,18 +683,50 @@
       eq(document.documentElement.dataset.theme, first, '再点一次切回去');
     });
 
-    await test('大文档等待 Worker 时保留旧表，解析失败也保留结果', async () => {
+    await test('语义单元格与徽标类型区分（bool 药丸、对象/数组徽标）', () => {
+      inMode('badge');
+      load('[{"t":true,"f":false,"z":null,"o":{"a":1},"arr":[1,2]}]');
+      eq(document.querySelector('#grid span.bool-true')?.textContent, 'true', 'true 渲染为语义药丸');
+      eq(document.querySelector('#grid span.bool-false')?.textContent, 'false', 'false 渲染为语义药丸');
+      eq(document.querySelector('#grid span.null')?.textContent, 'null', 'null 渲染为语义标签');
+      const objBadge = document.querySelector('#grid button.badge.is-obj');
+      const arrBadge = document.querySelector('#grid button.badge.is-arr');
+      ok(objBadge && arrBadge, '对象和数组分别带 is-obj / is-arr 徽标类');
+      ok(getComputedStyle(objBadge).color !== getComputedStyle(arrBadge).color, '对象与数组徽标使用不同语义色');
+      inMode('layered');
+    });
+
+    await test('全宽表格模式切换与标题栏高度对齐', () => {
+      const ph = document.querySelector('.pane-head').getBoundingClientRect().height;
+      const tt = document.querySelector('.table-toolbar').getBoundingClientRect().height;
+      ok(Math.abs(ph - tt) < 0.5, `左右头部高度对齐（实际 ${ph} vs ${tt}）`);
+      const btn = $('btnExpandPane');
+      eq($('main').classList.contains('table-expanded'), false, '初始为分栏视图');
+      eq(btn.getAttribute('aria-pressed'), 'false', '初始未按下');
+      btn.click();
+      eq($('main').classList.contains('table-expanded'), true, '点击后进入全宽模式');
+      eq(btn.getAttribute('aria-pressed'), 'true', '全宽态 aria-pressed=true');
+      eq($('expandIcon').getAttribute('href'), '#i-collapse', '全宽态切换收起图标');
+      eq($('paneLeft').getBoundingClientRect().width, 0, '全宽态隐藏左侧面板');
+      btn.click();
+      eq($('main').classList.contains('table-expanded'), false, '再点恢复分栏');
+      eq(btn.getAttribute('aria-pressed'), 'false', '恢复 aria-pressed=false');
+      eq($('expandIcon').getAttribute('href'), '#i-expand', '恢复展开图标');
+      ok($('paneLeft').getBoundingClientRect().width > 0, '恢复显示左侧面板');
+    });
+
+    await test('大文档防抖等待期间保留旧表，直解完成与解析失败均保留正确状态', async () => {
       load('[{"id":"上一次"}]');
       const N = 4000;
-      load(JSON.stringify(Array.from({ length: N }, (_, i) => ({ id: i, name: 'name-' + i, value: i * 1.5, flag: i % 2 === 0, tag: 't' + (i % 7) }))));
-      ok($('statusText').textContent.startsWith('正在解析'), '应显示 Worker 正在解析');
-      eq(state().rows[0].id, '上一次', 'Worker 执行期间保留旧表');
-      for (let i = 0; i < 200 && state().rows.length !== N; i++) await sleep(25);
-      eq(state().rows.length, N, 'Worker 解析后的记录数');
+      const bigText = JSON.stringify(Array.from({ length: N }, (_, i) => ({ id: i, name: 'name-' + i, value: i * 1.5, flag: i % 2 === 0, tag: 't' + (i % 7) })));
+      $('jsonInput').value = bigText;
+      input($('jsonInput'));
+      ok($('statusText').textContent.startsWith('正在解析'), '大文档输入应显示正在解析');
+      eq(state().rows[0].id, '上一次', '防抖解析前保留旧表');
+      for (let i = 0; i < 60 && state().rows.length !== N; i++) await sleep(25);
+      eq(state().rows.length, N, '大文档解析后的记录数');
       eq(state().columns.length, 5, '列数');
       load('{"bad":"' + 'x'.repeat(251000) + '",}');
-      eq(state().rows.length, N, '等待无效 JSON 解析时仍保留旧表');
-      for (let i = 0; i < 200 && !state().error; i++) await sleep(25);
       ok(state().error?.startsWith('JSON 解析失败'), '应显示 JSON 解析错误');
       eq(state().rows.length, N, '大文档解析失败应保留旧表');
     });
