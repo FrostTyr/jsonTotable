@@ -9,7 +9,9 @@ const vm = require('node:vm');
 
 function loadContext(globals = {}) {
   const ctx = vm.createContext({ window: {}, setTimeout, clearTimeout, ...globals });
-  vm.runInContext(fs.readFileSync(path.join(__dirname, '..', 'js', 'engine.js'), 'utf8'), ctx, { filename: 'engine.js' });
+  for (const file of ['data-source.js', 'flatten.js', 'engine.js']) {
+    vm.runInContext(fs.readFileSync(path.join(__dirname, '..', 'js', file), 'utf8'), ctx, { filename: file });
+  }
   return ctx;
 }
 const { engine: E, core: C, store: S } = loadContext().window.JT;
@@ -210,6 +212,33 @@ test('视图排序：混合类型沿用比较规则，每个对象或数组最�
   }
 });
 
+test('相同显示文本的不同类型独立排序，真正的空值和缺失始终排在末尾', () => {
+  fresh();
+  for (const values of [[null, 'null', 'abc'], ['null', null, 'abc'], [2, '2', -3, -10, '10', null, 'null']]) {
+    const rows = [...values.map(x => ({ x })), {}];
+    S.requestConvert(JSON.stringify(rows));
+    S.columnFacets('x'); // 模拟排序前打开过筛选面板。
+    for (const dir of [1, -1, 1]) {
+      S.state.sort = { col: 'x', dir };
+      const expected = rows.map((_, i) => i).sort((i, j) => {
+        const a = rows[i].x, b = rows[j].x;
+        if (a == null || b == null) return Number(a == null) - Number(b == null);
+        return dir * C.cmpValues(a, b);
+      });
+      assert.deepEqual(Array.from(S.currentView().idxs), expected);
+    }
+  }
+});
+
+test('空字符串列名支持升序、降序和取消排序', () => {
+  fresh();
+  S.requestConvert('[{"":3},{"":1},{"":2}]');
+  for (const [dir, order] of [[1, [1, 2, 0]], [-1, [0, 2, 1]], [0, [0, 1, 2]]]) {
+    S.state.sort = { col: '', dir };
+    assert.deepEqual(Array.from(S.currentView().idxs), order);
+  }
+});
+
 test('TSV 转义表头和数据，保留单元格内的回车、换行和制表符', () => {
   fresh();
   S.requestConvert(JSON.stringify([{ '列\t"名"': 'a\rb\r\nc\n\t"d"', plain: '普通' }]));
@@ -289,7 +318,67 @@ test('搜索语料与前缀缩窄：连续输入、回退及隐藏列均返回�
   assert.deepEqual(plain(Array.from(S.filteredRowIdxs())), [], '隐藏列不再参与搜索');
 });
 
-test('大文档直解与采样后兜底：4000 行同步解析，未采样行含非数字或新列时排序与全量 Schema 均正确', () => {
+test('增量搜索从全部命中缩窄到无匹配时，累计搜索范围不超过一份全文', () => {
+  const ctx = loadContext(), store = ctx.window.JT.store;
+  const n = 4000;
+  const text = JSON.stringify(Array.from({ length: n }, (_, id) => ({ id, value: 'abcdefghijk1234567890' })));
+  store.requestConvert(text);
+  store.state.search = 'a';
+  assert.equal(store.currentView().idxs.length, n);
+  // 只在独立 VM 内统计无匹配查询的扫描上界，避免使用依赖机器速度的耗时阈值。
+  vm.runInContext(`
+    let scanned = 0;
+    for (const name of ['indexOf', 'includes']) {
+      const original = String.prototype[name];
+      String.prototype[name] = function(term, start = 0) {
+        if (term === 'az') scanned += this.length - start;
+        return original.call(this, term, start);
+      };
+    }
+  `, ctx);
+  store.state.search = 'az';
+  assert.equal(store.currentView().idxs.length, 0);
+  assert.ok(vm.runInContext('scanned', ctx) <= text.length);
+  store.state.search = 'a';
+  assert.equal(store.currentView().idxs.length, n);
+});
+
+test('大表只出现一次的字段参与搜索、筛选和三种导出，切换视图后统计仍准确', () => {
+  fresh();
+  const rows = Array.from({ length: 4000 }, (_, id) => ({ id, items: [id] }));
+  rows[129].rare = 'onlyHere';
+  rows[130].nested = { list: [[], [1]] };
+  S.requestConvert(JSON.stringify(rows));
+  for (const mode of ['layered', 'badge', 'flatten', 'layered']) {
+    S.state.mode = mode;
+    S.resetSortAndCols();
+    S.recomputeDerived();
+    assert.deepEqual(plain(S.state.columns), ['id', 'items', 'rare', mode === 'badge' ? 'nested' : 'nested.list']);
+    assert.equal(S.state.nestedTableCount, 4002);
+    S.state.search = 'onlyHere';
+    assert.deepEqual(Array.from(S.currentView().idxs), [129]);
+    S.state.search = '';
+    S.state.colFilters.rare = { contains: 'only', off: new Set() };
+    const view = S.currentView();
+    assert.deepEqual(Array.from(view.idxs), [129]);
+    for (const build of [S.buildTsv, S.buildMarkdown, S.buildCsv]) {
+      const output = build(view);
+      assert.match(output, /rare/);
+      assert.match(output, /onlyHere/);
+    }
+  }
+});
+
+test('同一路径交替出现普通值、对象和数组时，保留父列与子列的首次出现顺序', () => {
+  fresh();
+  const rows = [{ a: 1, b: { c: 2 } }, { a: { d: 3 }, b: [4] }, { a: 5, b: { c: 6 } }];
+  S.requestConvert(JSON.stringify(rows));
+  assert.deepEqual(plain(S.state.columns), ['a', 'b.c', 'a.d', 'b']);
+  assert.equal(S.buildCsv(S.currentView()), 'a,b.c,a.d,b\r\n1,2,,\r\n,,3,[4]\r\n5,6,,');
+  assert.equal(S.state.nestedTableCount, 1);
+});
+
+test('大文档同步转换即获得完整列和类型，混合类型和数值排序均正确', () => {
   const events = fresh();
   const N = 4000;
   const text = JSON.stringify(Array.from({ length: N }, (_, i) => ({ id: i, name: 'name-' + i, value: i * 1.5, flag: i % 2 === 0, tag: 't' + (i % 7) })));
@@ -299,17 +388,17 @@ test('大文档直解与采样后兜底：4000 行同步解析，未采样行含
   assert.equal(S.state.columns.length, 5);
   assert.deepEqual(plain(events), ['convertStart', 'change']);
 
-  // 1500 行中第 500 行（未落在初始 256 采样内）同时带非数字值和迟到列
+  // 此记录在旧版采样范围之外，转换完成时必须直接可用。
   const rows = Array.from({ length: 1500 }, (_, i) => (i === 500 ? { x: 'oops', late: 'yes' } : { x: i }));
   S.requestConvert(JSON.stringify(rows));
-  assert.equal(S.state.schemaComplete, false);
+  assert.equal(S.state.schemaComplete, true);
+  assert.ok(S.state.columns.includes('late'));
+  assert.equal(S.isNumCol('x'), false);
   S.state.sort = { col: 'x', dir: 1 };
   const sorted = Array.from(S.currentView().idxs);
   const expected = rows.map((_, i) => i).sort((a, b) => C.cmpValues(rows[a].x, rows[b].x));
-  assert.deepEqual(sorted, expected, '未采样行出现非数字时排序仍与 cmpValues 一致');
-  assert.equal(S.ensureFullSchema(), true, 'ensureFullSchema 应发现迟到列');
-  assert.ok(S.state.columns.includes('late'));
-  assert.equal(S.state.schemaComplete, true);
+  assert.deepEqual(sorted, expected, '只有一行非数字时排序仍与 cmpValues 一致');
+  assert.equal(S.ensureFullSchema(), false, '兼容入口无需补扫');
 
   // 数值列升降序翻转：O(N) 缓存翻转保持相等值原有顺序且空值仍在末尾
   S.requestConvert(JSON.stringify([

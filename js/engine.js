@@ -4,6 +4,8 @@
   'use strict';
 
   const JT = (root.JT = root.JT || {});
+  const source = JT.dataSource || require('./data-source.js');
+  const flatRows = JT.flatten || require('./flatten.js');
   const NEED_ESC = /[&<>"']/, ESC_RE = /[&<>"']/g;
   const ESC_MAP = { '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' };
   const HL_RE = /("(?:\\.|[^"\\])*")(\s*:)?|-?\d+(?:\.\d+)?(?:[eE][+-]?\d+)?|\b(true|false|null)\b|([{}\[\],])|([&<>"'])/g;
@@ -69,37 +71,83 @@
     const out = Object.create(null), walk = (v, pre) => { if (!isObj(v)) out[pre] = v; else { const ks = Object.keys(v); if (!ks.length) out[pre] = {}; else for (const k of ks) walk(v[k], pre ? pre + '.' + k : k); } };
     if (isObj(row)) walk(row, ''); else out[''] = row; return out;
   }
-  function inspectNestedArrays(rows) {
+  function countArrays(stack) {
     let count = 0;
-    for (const st = rows.slice(); st.length;) { const v = st.pop(); if (Array.isArray(v)) { if (v.length) count++; for (let i = 0; i < v.length; i++) st.push(v[i]); } else if (isObj(v)) for (const k in v) if (Object.hasOwn(v, k)) st.push(v[k]); }
+    while (stack.length) {
+      const v = stack.pop();
+      if (Array.isArray(v)) {
+        if (v.length) count++;
+        for (const item of v) if (item && typeof item === 'object') stack.push(item);
+      } else if (isObj(v)) {
+        for (const k in v) {
+          if (Object.hasOwn(v, k) && v[k] && typeof v[k] === 'object') stack.push(v[k]);
+        }
+      }
+    }
     return count;
   }
+  const inspectNestedArrays = rows => countArrays(rows.slice());
   function readPath(r, path, name, flat) {
     if (!flat) return r != null && Object.hasOwn(r, name) ? r[name] : undefined;
     let cur = r;
     for (let i = 0; i < path.length; i++) { if (!isObj(cur) || !Object.hasOwn(cur, path[i])) { if (i === 0 && isObj(r) && Object.hasOwn(r, name)) { cur = r[name]; break; } return undefined; } cur = cur[path[i]]; }
     return isObj(cur) && hasKeys(cur) ? undefined : cur;
   }
-  function discoverSchema(rows, mode, full) {
-    const flat = mode !== 'badge', n = rows.length, complete = !!full || n <= 1024, columns = [], colMeta = new Map();
-    let sampleArrays = 0;
-    const visit = (obj, pre, path) => {
+  function discoverSchema(rows, mode) {
+    const flat = mode !== 'badge', columns = [], colMeta = new Map();
+    const nested = [], root = { name: '', path: [], children: new Map() };
+    let nestedTableCount = 0;
+    const registerColumn = (name, path) => {
+      if (colMeta.has(name)) return colMeta.get(name);
+      const meta = {
+        name, path, label: columnLabel(name), parent: columnParent(name),
+        get: r => readPath(r, path, name, flat), isNum: false, _f: 0,
+        widthCh: 0, ascOrder: null, descOrder: null, dict: null,
+      };
+      colMeta.set(name, meta);
+      columns.push(name);
+      return meta;
+    };
+    const visit = (obj, parent) => {
       for (const k in obj) {
         if (!Object.hasOwn(obj, k)) continue;
-        const v = obj[k], name = pre ? pre + '.' + k : k;
-        if (flat && isObj(v) && hasKeys(v)) { visit(v, name, path.concat(k)); continue; }
-        let m = colMeta.get(name);
-        if (!m) { const next = path.concat(k); m = { name, path: next, label: columnLabel(name), parent: columnParent(name), get: r => readPath(r, next, name, flat), isNum: false, _f: 0, widthCh: 0, ascOrder: null, descOrder: null, dict: null }; colMeta.set(name, m); columns.push(name); }
+        const v = obj[k];
+        // 相同路径只拼接一次。不同记录中的同名字段可以同时有叶子值和子字段。
+        let field = parent.children.get(k);
+        if (!field) {
+          const name = parent.name ? parent.name + '.' + k : k;
+          field = { name, path: parent.path.concat(k), meta: null, children: null };
+          parent.children.set(k, field);
+        }
+        if (flat && isObj(v) && hasKeys(v)) {
+          field.children ??= new Map();
+          visit(v, field);
+          continue;
+        }
+        const m = field.meta ??= registerColumn(field.name, field.path);
         if (typeof v === 'number') m._f |= 1;
-        else if (v != null) { m._f |= 2; if (Array.isArray(v) && v.length) sampleArrays++; }
+        else if (v != null) {
+          m._f |= 2;
+          // 已拆开的对象由 visit 遍历，只需另外统计未拆开的容器。
+          if (typeof v === 'object') {
+            nested.push(v);
+            m.compound = true;
+            if (Array.isArray(v)) {
+              m.arrayCount = (m.arrayCount || 0) + v.length;
+              if (v.length) m.nonempty = (m.nonempty || 0) + 1;
+              if (!m.detail && v.some(isObj)) m.detail = true;
+            }
+          }
+        }
       }
     };
-    for (let i = 0, lim = complete ? n : 256; i < lim; i++) {
-      const idx = complete ? i : (i < 128 ? i : i < 224 ? 128 + (((i - 128) * (n - 160)) / 96 | 0) : n - 256 + i);
-      if (isObj(rows[idx])) visit(rows[idx], '', []);
+    // 列名、类型和子表数量必须覆盖所有记录，列宽仍由渲染层采样估算。
+    for (const row of rows) {
+      if (isObj(row)) visit(row, root);
+      if (nested.length) nestedTableCount += countArrays(nested);
     }
     for (const m of colMeta.values()) m.isNum = m._f === 1;
-    return { rows, columns, colMeta, nestedTableCount: complete ? inspectNestedArrays(rows) : sampleArrays, schemaComplete: complete };
+    return { rows, columns, colMeta, nestedTableCount, schemaComplete: true };
   }
 
   function sortEntries(entries) {
@@ -110,10 +158,19 @@
   }
   function buildDict(n, valAt, withIds) {
     const idMap = new Map(), raw = [], valueIds = withIds ? new Int32Array(n) : null;
+    let hasTypeCollision = false;
     for (let i = 0; i < n; i++) {
       const v = valAt(i), key = filterKey(v);
       let id = idMap.get(key);
-      if (id === undefined) { id = raw.length; idMap.set(key, id); raw.push({ key, label: key === MISSING_KEY ? '— 缺失' : key === '' ? '""' : key, isMissing: key === MISSING_KEY, count: 1, orig: id, sample: v }); } else raw[id].count++;
+      if (id === undefined) {
+        id = raw.length;
+        idMap.set(key, id);
+        const label = key === MISSING_KEY ? '— 缺失' : key === '' ? '""' : key;
+        raw.push({ key, label, isMissing: key === MISSING_KEY, count: 1, orig: id, sample: v });
+      } else {
+        raw[id].count++;
+        if (typeof raw[id].sample !== typeof v) hasTypeCollision = true;
+      }
       if (valueIds) valueIds[i] = id;
     }
     const entries = sortEntries(raw), u = entries.length;
@@ -121,7 +178,7 @@
     const remap = new Int32Array(u), keys = new Array(u), lowerKeys = new Array(u), samples = new Array(u);
     for (let i = 0; i < u; i++) { const e = entries[i]; remap[e.orig] = i; keys[i] = e.key; samples[i] = e.sample; lowerKeys[i] = e.isMissing ? '' : String(e.key).toLowerCase(); delete e.orig; delete e.sample; }
     for (let i = 0; i < n; i++) valueIds[i] = remap[valueIds[i]];
-    return { entries, keys, lowerKeys, samples, valueIds };
+    return { entries, keys, lowerKeys, samples, valueIds, hasTypeCollision };
   }
   const uniqueValues = (rows, col) => { const g = rows === state.rows ? state.colMeta.get(col)?.get : null; return buildDict(rows.length, i => (g ? g(rows[i]) : (rows[i] != null && Object.hasOwn(rows[i], col) ? rows[i][col] : undefined)), false); };
   const ensureDict = meta => (meta.dict || (meta.dict = buildDict(state.rows.length, i => meta.get(state.rows[i]), true)));
@@ -149,7 +206,23 @@
       if (meta.isNum) { meta.nn = nn; meta.nums = nums; order.subarray(0, nn).sort(dir === 1 ? (a, b) => nums[a] - nums[b] : (a, b) => nums[b] - nums[a]); }
     }
     if (!meta.isNum) {
-      const d = ensureDict(meta), valid = [], rank = new Int32Array(d.entries.length).fill(-1);
+      const d = ensureDict(meta);
+      // 筛选按显示文本分组，排序需保留原始类型，如 null 与 "null"。
+      // 仅在同一文本对应不同类型时逐行比较，复合值复用字典中的序列化结果。
+      if (d.hasTypeCollision) {
+        const keys = rows.map((row, i) => {
+          const v = get(row);
+          return v == null || typeof v === 'number' ? v : d.keys[d.valueIds[i]];
+        });
+        order.set(allIdxs());
+        order.sort((i, j) => {
+          const a = keys[i], b = keys[j];
+          if (a == null || b == null) return Number(a == null) - Number(b == null);
+          return dir * compareSortKeys(a, b);
+        });
+        return dir === 1 ? (meta.ascOrder = order) : (meta.descOrder = order);
+      }
+      const valid = [], rank = new Int32Array(d.entries.length).fill(-1);
       for (let id = 0; id < d.entries.length; id++) if (d.samples[id] != null) valid.push(id);
       if (valid.some(id => typeof d.samples[id] === 'number')) {
         const sk = id => (typeof d.samples[id] === 'number' ? d.samples[id] : d.keys[id]);
@@ -168,8 +241,10 @@
 
   const state = {
     rows: [], columns: [], colMeta: new Map(), nestedTableCount: 0, schemaComplete: true,
-    error: null, errorLine: null, errorPos: null, hasData: false, sort: { col: null, dir: 0 },
+    error: null, errorLine: null, errorPos: null, hasData: false, sourceText: '', sort: { col: null, dir: 0 },
     search: '', hiddenCols: new Set(), colFilters: Object.create(null), subFilters: Object.create(null),
+    sources: [], sourceIndex: 0, ambiguous: false, outer: [], baseRows: [],
+    arrayFields: [], flatField: null, expansion: null, keepEmpty: true, keepParent: true,
     subOpen: new Set(), mode: 'layered', autoConvert: true,
   };
   let modeCache = new Map(), searchCache = null, idCache = null, conversionEpoch = 0;
@@ -214,7 +289,11 @@
     if (searchCache.lastTerm === term && searchCache.lastIdxs) return searchCache.lastIdxs;
     const { corpus, rowEnds } = searchCache, out = [];
     if (searchCache.lastTerm && term.includes(searchCache.lastTerm) && searchCache.lastIdxs) {
-      for (const r of searchCache.lastIdxs) { const hit = corpus.indexOf(term, r ? rowEnds[r - 1] + 1 : 0); if (hit !== -1 && hit + term.length <= rowEnds[r]) out.push(r); }
+      for (const r of searchCache.lastIdxs) {
+        const start = r ? rowEnds[r - 1] + 1 : 0;
+        // 截止到当前行，避免无匹配时从每个候选行重新扫描到全文末尾。
+        if (corpus.slice(start, rowEnds[r]).includes(term)) out.push(r);
+      }
     } else for (let pos = 0, lo = 0; (pos = corpus.indexOf(term, pos)) !== -1;) {
       let hi = n - 1; while (lo < hi) { const mid = (lo + hi) >>> 1; if (rowEnds[mid] <= pos) lo = mid + 1; else hi = mid; }
       if (pos + term.length <= rowEnds[lo]) out.push(lo);
@@ -251,10 +330,10 @@
     const matched = q ? list.filter(u => u.label.toLowerCase().includes(q)) : list;
     return { total: list.length, matched: matched.length, items: matched.length > limit ? matched.slice(0, limit) : matched, allKeys: () => matched.map(u => u.key) };
   }
-  function currentView() {
-    const cols = state.hiddenCols.size ? state.columns.filter(c => !state.hiddenCols.has(c)) : state.columns, term = state.search.trim().toLowerCase();
-    let idxs = filteredRowIdxs();
-    if (state.sort.dir && state.sort.col && state.colMeta.has(state.sort.col)) {
+  function currentView({ all = false, allColumns = false, sorted = true } = {}) {
+    const cols = !allColumns && state.hiddenCols.size ? state.columns.filter(c => !state.hiddenCols.has(c)) : state.columns, term = state.search.trim().toLowerCase();
+    let idxs = all ? allIdxs() : filteredRowIdxs();
+    if (sorted && state.sort.dir && state.colMeta.has(state.sort.col)) {
       const ord = ensureSortOrder(state.colMeta.get(state.sort.col), state.sort.dir), n = state.rows.length;
       if (idxs.length === n) idxs = ord;
       else {
@@ -267,7 +346,12 @@
     return { cols, idxs, term };
   }
 
-  const subItemsWrapped = arr => (state.mode === 'layered' ? arr.map(it => (isObj(it) ? flattenRow(it) : { '值': it })) : !arr.some(isObj) ? arr.map(it => ({ '值': it })) : arr.map(it => (isObj(it) ? it : Object.create(null))));
+  function subItemsWrapped(arr) {
+    return arr.map(item => {
+      if (!isObj(item)) return { '值': item };
+      return state.mode === 'badge' ? item : flattenRow(item);
+    });
+  }
   function matchingSubIndexes(items, path, excludeCol) {
     const fs = state.subFilters[JSON.stringify(path)];
     const conds = fs ? Object.entries(fs).filter(([c, f]) => c !== excludeCol && isActiveFilter(f)).map(([c, f]) => [c, f.off, f.contains ? f.contains.toLowerCase() : '']) : [];
@@ -284,14 +368,32 @@
   }
   const subFilterBaseItems = (subPath, excludeCol) => { const out = []; for (const r of filteredRowIdxs()) for (const arr of arraysAtPath(state.rows[r], subPath, 0)) { const items = subItemsWrapped(arr); for (const i of matchingSubIndexes(items, subPath, excludeCol)) out.push(items[i]); } return out; };
   const subCapText = (arr, path) => { if (!hasSubFilter(path)) return `${arr.length} 条`; const n = matchingSubIndexes(subItemsWrapped(arr), path).length; return n === arr.length ? `${arr.length} 条` : `${n} / ${arr.length} 条`; };
-  const filteredExportValue = (v, path) => (Array.isArray(v) ? matchingSubIndexes(subItemsWrapped(v), path).map(i => filteredExportValue(v[i], Array.isArray(v[i]) ? path.concat(null) : path)) : !isObj(v) ? v : Object.fromEntries(Object.entries(v).map(([k, it]) => [k, filteredExportValue(it, path.concat(state.mode === 'layered' ? k.split('.') : k))])));
-  const exportRows = (view, fmt, join) => { const paths = activeSubFilters().length ? view.cols.map(columnPath) : null; return Array.from(view.idxs, idx => join(view.cols.map((col, c) => fmt(cellText(paths ? filteredExportValue(getVal(idx, col), paths[c]) : getVal(idx, col)))))); };
+  function filteredExportValue(v, path) {
+    if (Array.isArray(v)) {
+      const indices = matchingSubIndexes(subItemsWrapped(v), path);
+      return indices.map(i => filteredExportValue(v[i], Array.isArray(v[i]) ? path.concat(null) : path));
+    }
+    if (!isObj(v)) return v;
+    return Object.fromEntries(Object.entries(v).map(([k, value]) =>
+      [k, filteredExportValue(value, path.concat(state.mode === 'badge' ? k : k.split('.')))]));
+  }
+  function project(view, all = false) {
+    const paths = !all && activeSubFilters().length ? view.cols.map(columnPath) : null;
+    return idx => view.cols.map((col, c) => {
+      const v = getVal(idx, col);
+      return paths ? filteredExportValue(v, paths[c]) : v;
+    });
+  }
+  function exportRows(view, fmt, join) {
+    const values = project(view);
+    return Array.from(view.idxs, idx => join(values(idx).map(v => fmt(cellText(v)))));
+  }
   const buildTsv = v => [v.cols.map(formatTsvCell).join('\t'), ...exportRows(v, formatTsvCell, r => r.join('\t'))].join('\n');
   const buildMarkdown = v => { const cl = s => String(s).replace(/\|/g, '\\|').replace(/\r?\n/g, ' '), row = cs => '| ' + cs.join(' | ') + ' |'; return [row(v.cols.map(cl)), row(v.cols.map(() => '---')), ...exportRows(v, cl, row)].join('\n'); };
   const buildCsv = v => { const q = s => (/[",\r\n]/.test(s) ? '"' + s.replace(/"/g, '""') + '"' : s); return [v.cols.map(q).join(','), ...exportRows(v, q, r => r.join(','))].join('\r\n'); };
 
   const applySchema = s => { Object.assign(state, { rows: s.rows, columns: s.columns, colMeta: s.colMeta, nestedTableCount: s.nestedTableCount, schemaComplete: s.schemaComplete }); searchCache = null; };
-  const clearState = (err = null, notify = false) => { Object.assign(state, { hasData: false, rows: [], columns: [], colMeta: new Map(), nestedTableCount: 0, error: err, errorLine: null, errorPos: null }); modeCache = new Map(); searchCache = idCache = null; resetSortAndCols(); emit('change'); if (notify && err) emit('convertError', err); };
+  const clearState = (err = null, notify = false) => { Object.assign(state, { hasData: false, sourceText: '', sources: [], sourceIndex: 0, ambiguous: false, outer: [], baseRows: [], arrayFields: [], flatField: null, expansion: null, rows: [], columns: [], colMeta: new Map(), nestedTableCount: 0, error: err, errorLine: null, errorPos: null }); modeCache = new Map(); searchCache = idCache = null; resetSortAndCols(); emit('change'); if (notify && err) emit('convertError', err); };
   function runConvert(epoch, text, automatic = false) {
     if (epoch !== conversionEpoch || (automatic && !state.autoConvert)) return;
     try {
@@ -300,24 +402,66 @@
       if (!s.trim()) return clearState();
       const norm = s.replace(/^\uFEFF/, ' ');
       let parsed;
-      try { parsed = JSON.parse(norm); } catch (e) {
+      try { parsed = source.parse(norm); } catch (e) {
         const loc = errorLocation(e.message, norm);
         state.error = 'JSON 解析失败：' + describeError(e, norm); state.errorLine = loc?.line ?? null; state.errorPos = loc?.pos ?? null;
         return emit('change');
       }
-      modeCache = new Map(); idCache = null;
-      const schema = discoverSchema(normalizeRows(parsed), state.mode);
-      modeCache.set(state.mode, schema); applySchema(schema);
-      state.error = state.errorLine = state.errorPos = null; state.hasData = true;
+      const { sources, selected, ambiguous } = source.discover(parsed);
+      state.sources = sources;
+      state.ambiguous = ambiguous;
+      useSource(selected);
+      state.error = state.errorLine = state.errorPos = null; state.hasData = true; state.sourceText = s;
       resetSortAndCols(); emit('change');
     } catch (e) { clearState('渲染出错：' + (e?.message || e), true); }
   }
   const requestConvert = (text, auto = false) => runConvert(nextEpoch(), text, auto);
-  const recomputeDerived = () => { const s = modeCache.get(state.mode) || discoverSchema(state.rows, state.mode); modeCache.set(state.mode, s); applySchema(s); };
-  const ensureFullSchema = () => { if (state.schemaComplete || !state.rows.length) return false; const prev = state.columns.length, s = discoverSchema(state.rows, state.mode, true); modeCache.set(state.mode, s); applySchema(s); return state.columns.length !== prev; };
+  function useSource(index) {
+    const selected = state.sources[index];
+    state.sourceIndex = index;
+    state.outer = source.outer(state.sources[0].value, selected.path);
+    state.baseRows = normalizeRows(selected.value);
+    modeCache = new Map();
+    idCache = null;
+    const base = discoverSchema(state.baseRows, 'layered');
+    modeCache.set('layered', base);
+    state.arrayFields = [...base.colMeta.values()].filter(m => m.arrayCount !== undefined);
+    const details = state.arrayFields.filter(m => m.detail);
+    const options = details.length ? details : state.arrayFields;
+    state.flatField = options.length === 1 ? options[0] : null;
+    recomputeDerived();
+  }
+  function switchSource(index) {
+    if (!state.sources[index]) return;
+    state.ambiguous = false;
+    state.search = '';
+    resetSortAndCols();
+    useSource(index);
+    emit('change');
+  }
+  function recomputeDerived() {
+    const field = state.mode === 'flatten' && state.flatField;
+    const key = field ? JSON.stringify([field.path, state.keepEmpty, state.keepParent]) : state.mode === 'badge' ? 'badge' : 'layered';
+    if (!modeCache.has(key)) {
+      const expansion = field ? flatRows.expand(state.baseRows, field, state.keepEmpty, state.keepParent) : null;
+      const schema = discoverSchema(expansion ? expansion.rows : state.baseRows, state.mode);
+      // 切换明细路径时释放上一份展开结果。
+      if (field && modeCache.has('expanded')) modeCache.delete(modeCache.get('expanded'));
+      if (field) modeCache.set('expanded', key);
+      modeCache.set(key, { ...schema, expansion });
+    }
+    const schema = modeCache.get(key);
+    state.expansion = schema.expansion || null;
+    applySchema(schema);
+  }
+  function sourceCell(index, col) {
+    return flatRows.origin(state.expansion, index, columnPath(col));
+  }
+  // 兼容旧调用方：转换结束时列已完整，无需补扫或触发第二次重绘。
+  const ensureFullSchema = () => false;
 
   const engine = {
-    state, on, nextEpoch, requestConvert, runConvert, cancelPendingParse: () => false, recomputeDerived, ensureFullSchema, resetFilters, resetSortAndCols,
+    state, on, switchSource, sourceCell, project, filteredExportValue, nextEpoch, requestConvert, runConvert, cancelPendingParse: () => false, recomputeDerived, ensureFullSchema, resetFilters, resetSortAndCols,
     isObj, esc, highlight, highlightJson, cellText, searchText, formatTsvCell, resolvePath, columnLabel, columnParent, pathHeaderHTML, hasPathHeader,
     errorLocation, describeError, normalizeRows, flattenRow, buildColumns, inspectNestedArrays, discoverSchema, deriveAll: discoverSchema,
     cmpValues, sortKey, compareSortKeys, filterKey, MISSING_KEY, uniqueValues, columnFacets, effectiveRows, getVal, isNumCol, isActiveFilter,

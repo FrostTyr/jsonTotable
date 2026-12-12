@@ -7,6 +7,7 @@
   let ta, hl, code, editor, gutter, gutterInner, fold, unfold, banner;
   let hlTimer = null, hlLast = null, hlErrLine = null, hlPending = false, curIdx = null;
   let virtual = false, vFirst = 0, vEnd = 0, vPlain = false, vRaf = 0, lineH = 0, viewH = 0, lastDigits = 0;
+  let linkedSource = null, linkedRange = null, linkedText = '', locateValue = null, pendingLink = false;
   const foldedLines = new Set();
 
   const getState = () => (JT.engine || JT.store).state;
@@ -44,8 +45,22 @@
 
   function syncOverlay(st, sl) {
     const top = vFirst * lineHeight() - st;
-    if (!vPlain) code.style.transform = `translate(${-sl}px, ${top}px)`;
+    if (!vPlain || linkedRange) {
+      const codeTop = vPlain ? linkedRange.line * lineHeight() - st : top;
+      code.style.transform = `translate(${-sl}px, ${codeTop}px)`;
+    }
     gutterInner.style.transform = `translateY(${top}px)`;
+  }
+  function paintPlainLink() {
+    code.replaceChildren();
+    if (!linkedRange) return;
+    // 纯文本下仅用目标行的前缀对齐背景标记，不对超长行做语法着色。
+    const { line, from, to } = linkedRange;
+    const lineEnd = line + 1 < curIdx.count ? curIdx.starts[line + 1] - 1 : hlLast.length;
+    const marker = document.createElement('span');
+    marker.className = 'j-source';
+    marker.textContent = hlLast.slice(from, Math.min(to, lineEnd));
+    code.append(hlLast.slice(curIdx.starts[line], from), marker);
   }
   function setFolded(folded) {
     if (folded === isFolded()) return;
@@ -61,24 +76,30 @@
     let codeHtml = '', gutterHtml = '';
     for (let i = first; i < end;) {
       const range = ranges?.get(i), folded = !!range && foldedLines.has(i);
+      const linked = linkedRange?.line === i;
       if (!vPlain) {
         const raw = hlLast.slice(starts[i], i + 1 < total ? starts[i + 1] - 1 : hlLast.length);
-        codeHtml += `<span class="code-line">${hlJson(folded ? raw.replace(/[ \t]+$/, '') + ' … ' + range.close : raw) || ' '}</span>`;
+        let html = hlJson(folded ? raw.replace(/[ \t]+$/, '') + ' … ' + range.close : raw);
+        if (linked && !folded) {
+          const from = linkedRange.from - starts[i], to = linkedRange.to - starts[i];
+          html = hlJson(raw.slice(0, from)) + `<span class="j-source">${hlJson(raw.slice(from, to))}</span>` + hlJson(raw.slice(to));
+        }
+        codeHtml += `<span class="code-line">${html || ' '}</span>`;
       }
       const ctrl = range
         ? `<button class="fold-toggle" data-fold-line="${i}" title="${folded ? '展开' : '收起'}此层级" aria-label="${folded ? '展开' : '收起'}第 ${i + 1} 行">${folded ? '▸' : '▾'}</button>`
         : '<span class="fold-placeholder"></span>';
-      gutterHtml += `<div class="gutter-line${errLine === i + 1 ? ' err' : ''}">${ctrl}<span class="line-num">${i + 1}</span></div>`;
+      gutterHtml += `<div class="gutter-line${errLine === i + 1 ? ' err' : ''}${linked ? ' source-linked' : ''}">${ctrl}<span class="line-num">${i + 1}</span></div>`;
       i = folded ? range.end + 1 : i + 1;
     }
-    if (vPlain) { if (code.firstChild) code.textContent = ''; } else code.innerHTML = codeHtml;
+    if (!vPlain) code.innerHTML = codeHtml;
     gutterInner.innerHTML = gutterHtml;
   }
   function renderWindow(force) {
     if (vRaf) { cancelAnimationFrame(vRaf); vRaf = 0; }
     if (!virtual) return;
     const lh = lineHeight(), total = curIdx.count, single = total === 1;
-    const st = single ? 0 : ta.scrollTop, sl = vPlain ? 0 : ta.scrollLeft;
+    const st = single ? 0 : ta.scrollTop, sl = ta.scrollLeft;
     const visCount = single ? 1 : Math.ceil((viewH || (viewH = ta.clientHeight || 600)) / lh);
     const visFirst = single ? 0 : Math.max(0, Math.min(Math.max(0, total - visCount), Math.floor(st / lh)));
     const visLast = Math.min(total, visFirst + visCount);
@@ -96,6 +117,65 @@
     ta.scrollTop = Math.max(0, (s.errorLine - 1) * lineHeight() - (viewH || ta.clientHeight || 600) / 2);
     virtual ? renderWindow(true) : syncOverlay(ta.scrollTop, ta.scrollLeft);
   }
+  function revealLinkedValue() {
+    if (!ta.clientHeight || !linkedRange) return;
+    pendingLink = false;
+    foldedLines.clear();
+    refreshHighlight(true);
+    if (!linkedRange) return;
+    if (vPlain) ta.setSelectionRange(linkedRange.from, linkedRange.to);
+    ta.scrollTop = Math.max(0, linkedRange.line * lineHeight() - ta.clientHeight / 2);
+    if (virtual) renderWindow(true);
+    else syncOverlay(ta.scrollTop, ta.scrollLeft);
+
+    const selected = code.querySelector('.j-source');
+    if (!selected) return;
+    const value = selected.getBoundingClientRect(), field = ta.getBoundingClientRect();
+    const left = gutter.getBoundingClientRect().right + 10, right = field.left + ta.clientWidth - 12;
+    if (value.left < left || value.right > right) {
+      ta.scrollLeft += value.left - left - (right - left) / 4;
+      syncOverlay(ta.scrollTop, ta.scrollLeft);
+    }
+  }
+  function clearLink() {
+    if (!linkedRange) return;
+    if (vPlain && ta.selectionStart === linkedRange.from && ta.selectionEnd === linkedRange.to) {
+      ta.setSelectionRange(linkedRange.from, linkedRange.from);
+    }
+    linkedRange = null;
+    pendingLink = false;
+    if (ta.value === hlLast) refreshHighlight(true);
+  }
+  function linkValue(row, column, path) {
+    const text = getState().sourceText;
+    if (!text || ta.value !== text) { clearLink(); return false; }
+    const source = getState().sources[getState().sourceIndex];
+    if (text !== linkedText || linkedSource !== source || !locateValue) {
+      linkedSource = source;
+      linkedText = text;
+      locateValue = JT.jsonSource.createLocator(text, source.path);
+    }
+    const range = locateValue(row, path, column);
+    if (!range) { clearLink(); return false; }
+
+    if (text !== hlLast) refreshHighlight(true);
+    const starts = curIdx.starts;
+    let lo = 0, hi = starts.length;
+    while (lo + 1 < hi) {
+      const mid = (lo + hi) >>> 1;
+      if (starts[mid] <= range.from) lo = mid;
+      else hi = mid;
+    }
+    linkedRange = { ...range, line: lo };
+    pendingLink = true;
+    revealLinkedValue();
+    return true;
+  }
+  function resize() {
+    viewH = 0;
+    if (pendingLink) revealLinkedValue();
+    else if (virtual) scheduleWindow();
+  }
   function flushHighlight() {
     clearTimeout(hlTimer); hlTimer = null;
     if (hlPending) { hlPending = false; refreshHighlight(true); }
@@ -108,7 +188,12 @@
       hlPending = true; clearTimeout(hlTimer); hlTimer = setTimeout(flushHighlight, 600); return;
     }
     clearTimeout(hlTimer); hlTimer = null; hlPending = false;
-    if (text !== hlLast) { foldedLines.clear(); curIdx = buildLineIndex(text); }
+    if (text !== hlLast) {
+      foldedLines.clear();
+      linkedRange = null; pendingLink = false;
+      if (linkedText !== text) { linkedText = ''; linkedSource = null; locateValue = null; }
+      curIdx = buildLineIndex(text);
+    }
     hlLast = text; hlErrLine = errLine;
     const idx = curIdx, digits = Math.max(3, String(idx.count).length);
     if (digits !== lastDigits) editor.style.setProperty('--gutter-digits', lastDigits = digits);
@@ -118,6 +203,7 @@
     unfold.title = useWindow ? '大文档模式不支持折叠' : '展开全部层级';
     vPlain = useWindow && (text.length > HL_PLAIN_LIMIT || idx.maxLineLen > HL_PLAIN_LINE_LIMIT);
     editor.classList.toggle('is-plain', vPlain);
+    if (vPlain) paintPlainLink();
     if (useWindow) { virtual = true; setFolded(false); return renderWindow(true); }
     if (vRaf) { cancelAnimationFrame(vRaf); vRaf = 0; }
     virtual = false; vFirst = vEnd = 0;
@@ -136,7 +222,8 @@
     const unfoldAll = () => { foldedLines.clear(); refreshHighlight(true); ta.focus(); };
     const on = (el, ev, fn, opt) => el?.addEventListener(ev, fn, opt);
     on(ta, 'scroll', () => { if (!isFolded()) { syncOverlay(ta.scrollTop, ta.scrollLeft); if (virtual) scheduleWindow(); } }, { passive: true });
-    on(window, 'resize', () => { viewH = 0; if (virtual) scheduleWindow(); });
+    on(window, 'resize', resize);
+    if (typeof ResizeObserver !== 'undefined') new ResizeObserver(resize).observe(editor);
     on(gutter, 'click', e => {
       const btn = e.target.closest('.fold-toggle[data-fold-line]');
       if (!btn) return;
@@ -154,6 +241,6 @@
     on(hl, 'scroll', () => { if (isFolded()) gutterInner.style.transform = `translateY(${-hl.scrollTop}px)`; }, { passive: true });
   }
 
-  JT.editor = { init, HL_VIRTUAL_LIMIT, usesHighlightWindow, buildLineIndex, refreshHighlight, flushHighlight, jumpToError };
+  JT.editor = { init, HL_VIRTUAL_LIMIT, usesHighlightWindow, buildLineIndex, refreshHighlight, flushHighlight, jumpToError, linkValue, clearLink, resize };
   if (typeof module !== 'undefined' && module.exports) module.exports = JT.editor;
 })(typeof window !== 'undefined' ? (window.JT = window.JT || {}) : (globalThis.JT = globalThis.JT || {}));

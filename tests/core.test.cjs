@@ -7,6 +7,7 @@ const assert = require('node:assert/strict');
 
 const C = require('../js/engine.js');
 const Ed = require('../js/editor.js');
+const Source = require('../js/json-source.js');
 const plain = x => JSON.parse(JSON.stringify(x));
 
 test('esc：转义 HTML 特殊字符', () => {
@@ -216,4 +217,22 @@ test('editor.buildLineIndex：零切分行索引与 split("\\n") 完全一致', 
       assert.equal(slice, lines[i], `line ${i} mismatch`);
     }
   }
+});
+
+test('原地格式化只改空白，保留数字、转义、重复键与空容器', () => {
+  const raw = '\uFEFF { "a":9007199254740993, "a":-0.00e+2, "b":[{},[], "\\u676d"] }';
+  const formatted = '{\n  "a": 9007199254740993,\n  "a": -0.00e+2,\n  "b": [\n    {},\n    [],\n    "\\u676d"\n  ]\n}';
+  assert.equal(Source.format(raw), formatted);
+  assert.throws(() => Source.format('{"a": }'), SyntaxError);
+});
+
+test('源文定位处理跨行、重复键、字面点号和混合数组', () => {
+  const raw = '\uFEFF[{"name":"first","x": {}, "x" \n : {"city":"\\u676d州"}}, {"x.city":"深圳"}, 99]';
+  const locate = Source.createLocator(raw);
+  const slice = range => range && raw.slice(range.from, range.to);
+  assert.equal(slice(locate(2, ['值'], '值')), '99');
+  assert.equal(slice(locate(0, ['x', 'city'], 'x.city')), '"\\u676d州"');
+  assert.equal(slice(locate(1, ['x', 'city'], 'x.city')), '"深圳"');
+  assert.equal(slice(locate(1, ['name'], 'name')), null);
+  assert.equal(slice(locate(3, ['值'], '值')), null);
 });

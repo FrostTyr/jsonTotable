@@ -1,4 +1,4 @@
-/* 应用入口：JT.ui 工具、控件事件绑定、主题、分栏拖拽、文件拖入与初始化。 */
+/* 应用入口：JT.ui 工具、控件事件绑定、主题、工作区宽度、文件导入与初始化。 */
 (function (JT) {
   'use strict';
 
@@ -6,6 +6,7 @@
   const on = (el, ev, fn) => el && el.addEventListener(ev, fn);
   const ls = (k, v) => { try { return v === undefined ? localStorage.getItem(k) : localStorage.setItem(k, v); } catch { return null; } };
   let toastTimer = null, convertTimer = null, searchTimer = null, helpFocus = null;
+  let originalJson = null, fileReadId = 0;
 
   function toast(msg) {
     const el = $('toast'); el.textContent = msg; el.classList.add('show');
@@ -25,12 +26,28 @@
   JT.ui = { $, toast, copyText };
 
   const E = JT.engine, state = E.state, input = $('jsonInput'), search = $('searchInput'), help = $('helpModal'), status = $('status');
+  const main = $('main'), pane = $('paneSource'), divider = $('divider'), expandButton = $('btnExpandPane');
   const cancelConvert = () => { const p = convertTimer !== null; clearTimeout(convertTimer); convertTimer = null; return p; };
-  const applyInput = (text, force) => {
+  const setOriginal = text => {
+    originalJson = text;
+    $('btnFormat').textContent = text === null ? '格式化' : '还原原文';
+  };
+  const applyInput = (text, force = false, original = null) => {
+    fileReadId++;
+    setOriginal(original);
     input.value = text;
-    if (force || state.autoConvert) E.requestConvert(text, !force);
+    if (force || state.autoConvert) E.requestConvert(input.value, !force);
     else { if (E.cancelPendingParse()) JT.table.updateStatus(); JT.table.updateEditorFooter(); }
   };
+  function setEditorCollapsed(collapsed) {
+    main.classList.toggle('table-expanded', collapsed);
+    expandButton.setAttribute('aria-expanded', String(!collapsed));
+    const label = collapsed ? '展开 JSON 输入区' : '收起 JSON 输入区';
+    expandButton.setAttribute('aria-label', label);
+    expandButton.title = label;
+    $('expandIcon').setAttribute('href', collapsed ? '#i-chevron' : '#i-chevron-up');
+    if (!collapsed) JT.editor.resize();
+  }
   const SAMPLE = [
     { 名称: '张三', 年龄: 28, 在职: true, 部门: '仓储部', 地址: { 省份: '广东省', 城市: '深圳市', 邮编: '518000' }, 标签: ['FBA', '加急'], 备注: null },
     { 名称: '李四', 年龄: 35, 在职: false, 部门: '运输部', 地址: { 省份: '浙江省', 城市: '杭州市', 邮编: '310000' }, 标签: ['海运'], 备注: '周五前送达' },
@@ -42,7 +59,7 @@
   ];
 
   JT.selection?.init?.(); JT.editor.init(); JT.table.init(); JT.popover.init();
-  E.on('change', JT.table.render);
+  E.on('change', () => { syncViewTools(); JT.table.render(); });
   E.on('convertStart', () => { cancelConvert(); JT.popover.closeAllPopovers(false); });
   E.on('parsePending', n => JT.table.setStatus('正在解析 ' + n.toLocaleString() + ' 字符…'));
   E.on('convertError', toast);
@@ -59,9 +76,15 @@
     if (e.key === 'Escape') { JT.selection.clearSelection(); if (!help.hidden) closeHelp(); else JT.popover.closeTopPopover(); }
   });
 
-  on(status, 'click', () => status.classList.contains('jump') && JT.editor.jumpToError());
+  on(status, 'click', () => {
+    if (!status.classList.contains('jump')) return;
+    setEditorCollapsed(false);
+    JT.editor.jumpToError();
+  });
   on(status, 'keydown', e => { if (status.classList.contains('jump') && (e.key === 'Enter' || e.key === ' ')) { e.preventDefault(); status.click(); } });
   on(input, 'input', () => {
+    fileReadId++;
+    if (originalJson !== null) setOriginal(null);
     const epoch = E.nextEpoch(); cancelConvert(); E.cancelPendingParse();
     try { JT.table.updateEditorFooter(); } catch (err) { const m = '界面刷新出错：' + (err?.message || err); JT.table.setStatus(m, 'error'); toast(m); }
     if (!state.autoConvert) return;
@@ -77,49 +100,169 @@
     const r = e.target.closest('input[name="viewMode"]'); if (!r?.checked) return;
     state.mode = r.value; syncSeg(); JT.popover.closeAllPopovers(false);
     if (state.hasData) { E.resetSortAndCols(); E.recomputeDerived(); }
-    JT.table.render();
+    syncViewTools(); JT.table.render();
   });
   syncSeg();
+
+  const sourceSelect = $('sourceSelect'), flatField = $('flatField'), expandRows = $('expandRows');
+  const hideOuter = () => {
+    $('outerFields').hidden = true;
+    $('btnOuter').setAttribute('aria-expanded', 'false');
+  };
+  function syncViewTools() {
+    hideOuter();
+    const sources = state.sources;
+    sourceSelect.replaceChildren(...sources.map((s, i) => new Option(
+      s.label + (Array.isArray(s.value) ? ' · ' + s.value.length.toLocaleString() + ' 条' : ''), i)));
+    if (!sources.length) sourceSelect.add(new Option('$', 0));
+    sourceSelect.disabled = sources.length < 2;
+    sourceSelect.value = state.sourceIndex;
+    sourceSelect.title = sources[state.sourceIndex]?.label || '根节点';
+    $('sourceNotice').hidden = !state.ambiguous;
+    $('btnOuter').hidden = !state.outer.length;
+    $('outerFields').replaceChildren(...state.outer.map(([key, value]) => {
+      const item = document.createElement('span');
+      item.textContent = (key.startsWith('$.') ? key.slice(2) : key.slice(1)) + ' = ' + E.cellText(value);
+      return item;
+    }));
+    $('flatTools').hidden = state.mode !== 'flatten' || !state.arrayFields.length;
+    flatField.replaceChildren(new Option('选择数组列', ''), ...state.arrayFields.map((field, i) =>
+      new Option(field.name + ' · 预计 ' + (field.arrayCount + (state.keepEmpty ? state.baseRows.length - (field.nonempty || 0) : 0)).toLocaleString() + ' 行', i)));
+    flatField.value = state.flatField ? state.arrayFields.indexOf(state.flatField) : '';
+    $('keepParent').checked = state.keepParent;
+    $('keepEmpty').checked = state.keepEmpty;
+    $('flatStats').textContent = state.expansion ? state.baseRows.length + ' 行 → ' + state.rows.length + ' 行' : '选择一列展开，避免交叉重复';
+    const expandable = state.columns.filter(c => state.colMeta.get(c).compound);
+    expandRows.hidden = !expandable.length;
+    expandRows.replaceChildren(new Option('子表', ''), new Option('全部收起', 'close'), new Option('全部展开', 'all'),
+      ...expandable.map(c => new Option('展开 ' + c, 'col:' + c)));
+  }
+  on(sourceSelect, 'change', () => {
+    JT.popover.closeAllPopovers(false);
+    search.value = ''; syncClear(); clearTimeout(searchTimer);
+    E.switchSource(+sourceSelect.value);
+    $('tableWrap').scrollTo(0, 0);
+  });
+  on($('btnOuter'), 'click', () => {
+    const block = $('outerFields');
+    block.hidden = !block.hidden;
+    $('btnOuter').setAttribute('aria-expanded', String(!block.hidden));
+  });
+  on(expandRows, 'change', () => {
+    const value = expandRows.value;
+    expandRows.value = '';
+    if (value) JT.table.expandColumn(value === 'close' ? null : value === 'all' ? undefined : value.slice(4));
+  });
+  const refreshFlat = () => {
+    state.flatField = state.arrayFields[flatField.value] || null;
+    state.keepParent = $('keepParent').checked;
+    state.keepEmpty = $('keepEmpty').checked;
+    E.resetSortAndCols(); E.recomputeDerived(); syncViewTools(); JT.table.render();
+  };
+  on(flatField, 'change', refreshFlat);
+  on($('keepParent'), 'change', refreshFlat);
+  on($('keepEmpty'), 'change', refreshFlat);
+  JT.exporter.init();
   on($('autoConvert'), 'change', e => { state.autoConvert = e.target.checked; $('btnConvert').hidden = state.autoConvert; if (state.autoConvert) E.requestConvert(input.value, true); else if (E.cancelPendingParse(true) | cancelConvert()) JT.table.updateStatus(); });
   on($('btnConvert'), 'click', () => E.requestConvert(input.value));
-  const fillSample = () => applyInput(JSON.stringify(SAMPLE, null, 2), true);
+  const fillSample = () => {
+    setEditorCollapsed(false);
+    applyInput(JSON.stringify(SAMPLE, null, 2), true);
+  };
   on($('btnSample'), 'click', fillSample); on($('btnSample2'), 'click', fillSample);
-  on($('btnFormat'), 'click', () => { const text = input.value.replace(/^\uFEFF/, ' '); if (!text.trim()) return; try { applyInput(JSON.stringify(JSON.parse(text), null, 2), false); } catch (err) { toast('JSON 有误，无法格式化：' + E.describeError(err, text)); } });
-  on($('btnClear'), 'click', () => { input.value = ''; search.value = ''; state.search = ''; syncClear(); E.requestConvert(''); input.focus(); });
+  function withFormattedInput(action) {
+    const text = input.value;
+    if (!text.trim()) return toast('请先输入 JSON');
+    let formatted;
+    try { formatted = originalJson === null ? JT.jsonSource.format(text) : text; }
+    catch (err) { return toast('JSON 有误，无法格式化：' + E.describeError(err, text)); }
+    action(formatted, text);
+  }
+  on($('btnFormat'), 'click', () => {
+    setEditorCollapsed(false);
+    if (originalJson !== null) return applyInput(originalJson);
+    withFormattedInput((formatted, text) => {
+      if (formatted !== text) applyInput(formatted, false, text);
+    });
+  });
+  on($('btnCopyJson'), 'click', () => withFormattedInput(text => copyText(text, '已复制格式化 JSON')));
+  on($('btnClear'), 'click', () => {
+    search.value = ''; state.search = ''; syncClear();
+    setEditorCollapsed(false); applyInput('', true); input.focus();
+  });
+  on($('btnFilters'), 'click', e => JT.popover.toggleMenu(e.currentTarget, 'filters'));
   on($('btnCols'), 'click', e => JT.popover.toggleMenu(e.currentTarget, 'cols'));
   on($('btnExport'), 'click', e => JT.popover.toggleMenu(e.currentTarget, 'export'));
   on($('btnClearFilter'), 'click', () => { if (E.activeColFilters().length || E.activeSubFilters().length) { E.resetFilters(); JT.popover.closeAllPopovers(false); JT.table.refresh(); } });
 
-  on($('btnExpandPane'), 'click', e => {
-    const btn = e.currentTarget, exp = $('main').classList.toggle('table-expanded');
-    btn.setAttribute('aria-pressed', String(exp)); btn.title = exp ? '恢复分栏视图' : '全宽查看表格';
-    ($('expandIcon') || btn.querySelector('use'))?.setAttribute('href', exp ? '#i-collapse' : '#i-expand');
+  on(expandButton, 'click', () => setEditorCollapsed(!main.classList.contains('table-expanded')));
+  const applyTheme = t => { document.documentElement.dataset.theme = t; $('themeIcon').setAttribute('href', t === 'dark' ? '#i-sun' : '#i-moon'); };
+  on($('btnTheme'), 'click', () => {
+    const theme = document.documentElement.dataset.theme === 'dark' ? 'light' : 'dark';
+    applyTheme(theme);
+    ls('jt-theme-v2', theme);
   });
-  const applyTheme = t => { document.documentElement.dataset.theme = t; $('themeIcon').setAttribute('href', t === 'dark' ? '#i-sun' : '#i-moon'); ls('jt-theme', t); };
-  on($('btnTheme'), 'click', () => applyTheme(document.documentElement.dataset.theme === 'dark' ? 'light' : 'dark'));
 
-  const divider = $('divider'), pane = $('paneLeft'), main = $('main'), MIN = 22, MAX = 60, DEF = 36;
-  const setPct = p => { pane.style.width = p + '%'; }, saved = parseFloat(ls('jt-split'));
-  setPct(saved >= MIN && saved <= MAX ? saved : DEF);
-  let dragging = false;
-  const setDrag = active => { dragging = active; divider.classList.toggle('active', active); document.body.style.cursor = active ? 'col-resize' : ''; document.body.style.userSelect = active ? 'none' : ''; };
-  on(divider, 'pointerdown', e => { if (e.button !== 0) return; e.preventDefault(); try { divider.setPointerCapture(e.pointerId); } catch {} setDrag(true); });
-  on(divider, 'pointermove', e => { if (!dragging) return; const r = main.getBoundingClientRect(); setPct(Math.min(MAX, Math.max(MIN, (e.clientX - r.left) / r.width * 100))); });
-  const endDrag = () => { if (dragging) { setDrag(false); ls('jt-split', parseFloat(pane.style.width)); } };
+  const MIN = 22, MAX = 65, DEF = 32;
+  let widthPct = DEF, dragStart = null;
+  function setWidth(pct, save = false) {
+    widthPct = Number(Math.min(MAX, Math.max(MIN, pct)).toFixed(2));
+    pane.style.width = widthPct + '%';
+    divider.setAttribute('aria-valuenow', Math.round(widthPct));
+    if (save) ls('jt-editor-width', widthPct);
+  }
+  const saved = parseFloat(ls('jt-editor-width'));
+  setWidth(Number.isFinite(saved) ? saved : DEF);
+  const setDrag = active => {
+    divider.classList.toggle('active', active);
+    document.body.style.cursor = active ? 'col-resize' : '';
+    document.body.style.userSelect = active ? 'none' : '';
+  };
+  on(divider, 'pointerdown', e => {
+    if (e.button !== 0) return;
+    e.preventDefault(); divider.focus({ preventScroll: true });
+    try { divider.setPointerCapture(e.pointerId); } catch {}
+    dragStart = { x: e.clientX, widthPct }; setDrag(true);
+  });
+  on(divider, 'pointermove', e => {
+    if (dragStart) setWidth(dragStart.widthPct + (e.clientX - dragStart.x) / main.clientWidth * 100);
+  });
+  const endDrag = () => {
+    if (!dragStart) return;
+    dragStart = null; setDrag(false); setWidth(widthPct, true);
+  };
   for (const ev of ['pointerup', 'pointercancel']) { on(divider, ev, endDrag); on(document, ev, endDrag); }
-  on(divider, 'dblclick', () => { setPct(DEF); ls('jt-split', DEF); });
+  on(divider, 'lostpointercapture', endDrag);
+  on(divider, 'dblclick', () => setWidth(DEF, true));
+  on(divider, 'keydown', e => {
+    const widths = { ArrowLeft: widthPct - 4, ArrowRight: widthPct + 4, Home: MIN, End: MAX };
+    if (!Object.hasOwn(widths, e.key)) return;
+    e.preventDefault(); setWidth(widths[e.key], true);
+  });
 
+  function importFile(file) {
+    if (!file) return;
+    const id = ++fileReadId, reader = new FileReader();
+    reader.onload = () => {
+      if (id !== fileReadId) return;
+      setEditorCollapsed(false);
+      applyInput(String(reader.result));
+      toast(`已载入 ${file.name}`);
+    };
+    reader.onerror = () => { if (id === fileReadId) toast(`无法读取 ${file.name}`); };
+    reader.readAsText(file);
+  }
+  const jsonFile = $('jsonFile');
+  on($('btnImport'), 'click', () => jsonFile.click());
+  on(jsonFile, 'change', () => { importFile(jsonFile.files[0]); jsonFile.value = ''; });
   for (const zone of [pane, $('tableWrap')]) {
     on(zone, 'dragover', e => { e.preventDefault(); zone.classList.add('dragover'); });
     on(zone, 'dragleave', e => { if (!(e.relatedTarget instanceof Node) || !zone.contains(e.relatedTarget)) zone.classList.remove('dragover'); });
     on(zone, 'drop', e => {
       e.preventDefault(); zone.classList.remove('dragover');
-      const file = e.dataTransfer?.files?.[0]; if (!file) return;
-      const reader = new FileReader();
-      reader.onload = () => { applyInput(String(reader.result), false); toast(`已载入 ${file.name}`); };
-      reader.onerror = () => toast(`无法读取 ${file.name}`); reader.readAsText(file);
+      importFile(e.dataTransfer?.files?.[0]);
     });
   }
-  applyTheme(ls('jt-theme') || 'dark');
+  applyTheme(document.documentElement.dataset.theme);
   JT.table.updateFooters();
 })(window.JT = window.JT || {});

@@ -93,8 +93,7 @@ const KEYS = { ArrowRight: 39, ArrowLeft: 37, Enter: 13, Escape: 27 };
       await mouse('mouseReleased', x, y, false, { clickCount });
     };
     const center = sel => evaluate('(() => { const r = document.querySelector(' + JSON.stringify(sel) + ').getBoundingClientRect(); return { x: r.left + r.width / 2, y: r.top + r.height / 2 }; })()');
-    // 分隔条的落点取在靠上的位置：页面底部的测试结果显示框会盖住它的中点
-    const dividerPoint = () => evaluate('(() => { const r = document.getElementById("divider").getBoundingClientRect(); return { x: r.left + r.width / 2, y: r.top + 60 }; })()');
+    const dividerPoint = () => center('#divider');
 
     await send('Page.enable');
     await send('Runtime.enable');
@@ -123,16 +122,16 @@ const KEYS = { ArrowRight: 39, ArrowLeft: 37, Enter: 13, Escape: 27 };
 
     await evaluate('document.getElementById("divider").dispatchEvent(new MouseEvent("dblclick", { bubbles: true }))');
     const divider = await dividerPoint();
-    const main = await evaluate('(() => { const r = document.getElementById("main").getBoundingClientRect(); return { left: r.left, width: r.width }; })()');
+    const width = await evaluate('document.getElementById("main").clientWidth');
     await mouse('mousePressed', divider.x, divider.y, true, { clickCount: 1 });
-    await mouse('mouseMoved', main.left + main.width * 0.46, divider.y, true);
-    await mouse('mouseReleased', main.left + main.width * 0.46, divider.y, false, { clickCount: 1 });
-    const dragged = await evaluate('parseFloat(document.getElementById("paneLeft").style.width)');
-    report(Math.abs(dragged - 46) < 1.5, '鼠标拖动分隔条改变左栏宽度', '宽度为 ' + dragged + '%');
+    await mouse('mouseMoved', divider.x + width * 0.14, divider.y, true);
+    await mouse('mouseReleased', divider.x + width * 0.14, divider.y, false, { clickCount: 1 });
+    const dragged = await evaluate('parseFloat(document.getElementById("paneSource").style.width)');
+    report(Math.abs(dragged - 46) < 1.5, '鼠标拖动分隔条改变编辑区宽度', '宽度为 ' + dragged + '%');
     const divider2 = await dividerPoint();
     await press(divider2.x, divider2.y, 1);
     await press(divider2.x, divider2.y, 2);
-    report(await evaluate('document.getElementById("paneLeft").style.width') === '36%', '双击分隔条复位', '宽度没有回到 36%');
+    report(await evaluate('document.getElementById("paneSource").style.width') === '32%', '双击分隔条复位', '宽度没有回到 32%');
 
     // 双击单元格复制：剪贴板在无头环境里不可用，先把写入剪贴板的调用接到一个变量上
     await evaluate([
@@ -154,6 +153,15 @@ const KEYS = { ArrowRight: 39, ArrowLeft: 37, Enter: 13, Escape: 27 };
     await press(cell.x, cell.y, 2);
     const copied = await evaluate('window.__copied');
     report(copied === '上海', '双击单元格复制内容（降序后首行是「上海」）', '复制到的是 ' + JSON.stringify(copied));
+    const clickSelector = async selector => {
+      const point = await center(selector);
+      await press(point.x, point.y, 1);
+    };
+    await clickSelector('#btnExpandPane');
+    await clickSelector('#grid tbody tr.rec td:last-child');
+    await clickSelector('#btnExpandPane');
+    report(await evaluate('document.querySelector("#hl .j-source")?.textContent === "24" && document.getElementById("sourceLocation").textContent === "第 2 行 · 人口"'),
+      '收起输入区时选中单元格，再用鼠标展开仍能定位', '展开时丢失原文定位');
     report(consoleErrors.length === 0, '全程零控制台错误与未捕获异常', consoleErrors.join(' | '));
 
     console.log(failed ? '\n共 ' + failed + ' 项失败' : '\n全部通过');

@@ -22,7 +22,7 @@
   const change = el => el.dispatchEvent(new Event('change', { bubbles: true }));
   const input = el => el.dispatchEvent(new Event('input', { bubbles: true }));
   const keydown = (el, key, options) => el.dispatchEvent(new KeyboardEvent('keydown', { key, bubbles: true, cancelable: true, ...options }));
-  const pointer = (el, type, x) => el.dispatchEvent(new PointerEvent(type, { bubbles: true, button: 0, pointerId: 1, clientX: x, clientY: 300 }));
+  const pointer = (el, type, y) => el.dispatchEvent(new PointerEvent(type, { bubbles: true, button: 0, pointerId: 1, clientX: y, clientY: 300 }));
   const load = text => { $('jsonInput').value = text; JT.store.requestConvert(text); };
   const state = () => JT.store.state;
   const popovers = () => JT.popover.popovers;
@@ -54,9 +54,93 @@
   }
 
   async function run() {
-    await test('初始：没有数据，显示空状态', () => {
+    await test('初始：默认浅色，页面显示空状态并加载内置字体', async () => {
+      eq(document.documentElement.dataset.theme, 'light', '新用户默认浅色主题');
       eq(state().hasData, false, 'hasData');
       eq($('emptyState').hidden, false, '空状态应可见');
+      ok(getComputedStyle(document.body).fontFamily.includes('CaskaydiaMono Nerd Font'), '界面使用指定字体');
+      for (const weight of [400, 600]) {
+        const faces = await document.fonts.load(`${weight} 13px "CaskaydiaMono Nerd Font"`, 'JSON 123');
+        ok(faces.some(face => face.status === 'loaded'), `成功本地加载 ${weight} 字重`);
+      }
+    });
+
+    await test('文件选择器导入 JSON，格式化和复制保留原始数字位数，可还原原文', async () => {
+      const editor = $('jsonInput'), picker = $('jsonFile'), files = new DataTransfer();
+      const raw = '[{"id":9007199254740993,"items":[],"city":"杭州"}]';
+      files.items.add(new File([raw], 'sample.json', { type: 'application/json' }));
+      picker.files = files.files; change(picker);
+      for (let i = 0; i < 20 && editor.value !== raw; i++) await sleep(10);
+      eq(editor.value, raw, '导入原始内容');
+      mockClipboard();
+      $('btnCopyJson').click();
+      ok(window.__copied.includes('9007199254740993'), '复制保持数字的原始文本');
+      eq(editor.value, raw, '复制不修改编辑器');
+      $('btnFormat').click();
+      eq(editor.value, window.__copied, '直接在编辑区格式化');
+      eq($('btnFormat').textContent, '还原原文', '提供还原入口');
+      $('btnFormat').click();
+      eq(editor.value, raw, '原文准确还原');
+    });
+
+    await test('排序后点击主表嵌套字段，仍定位到对应原始记录', () => {
+      inMode('layered');
+      load('[\n{"name":"B","地址":{"城市":"深圳"}},\n{"name":"A","地址":{"城市":"杭州"}}\n]');
+      document.querySelector('th[data-col="name"] .th-sort').click();
+      const cell = document.querySelector('#grid tr.rec td:last-child');
+      eq(cell.textContent, '杭州', '排序后杭州出现在第一条');
+      selectCell(cell); cell.click();
+      eq(document.querySelector('#hl .j-source')?.textContent, '"杭州"', '高亮原始 JSON 中的实际值');
+      eq($('sourceLocation').textContent, '第 2 行 · 地址.城市', '页脚显示原始行和字段路径');
+      eq(copySelection(), '杭州', '联动不影响表格选区复制');
+      JT.selection.clearSelection();
+    });
+
+    await test('纯文本模式定位超长行末尾的值，保留表格复制和横向回跳', () => {
+      const ta = $('jsonInput');
+      load(JSON.stringify([{ first: 1, pad: 'a'.repeat(70000), target: '末尾' }]));
+      ta.scrollLeft = 0;
+      const clickCell = index => {
+        const cell = $('grid').tBodies[0].rows[0].cells[index];
+        selectCell(cell); cell.click();
+        const marker = $('hlCode').querySelector('.j-source').getBoundingClientRect();
+        ok(marker.left >= $('gutter').getBoundingClientRect().right &&
+          marker.right <= ta.getBoundingClientRect().left + ta.clientWidth + 1, '目标值进入可视范围');
+      };
+      clickCell(3);
+      ok(ta.scrollLeft > 0, '向右滚动到行末');
+      eq(ta.value.slice(ta.selectionStart, ta.selectionEnd), '"末尾"', '原文选区保留引号');
+      eq(copySelection(), '末尾', '表格复制仍使用单元格内容');
+      clickCell(1);
+      eq(ta.scrollLeft, 0, '向左定位到行首');
+      JT.selection.clearSelection();
+      eq($('hlCode').childElementCount, 0, '清除后不再渲染标记');
+    });
+
+    await test('大表首次渲染包含稀有列，按该列搜索后能导出对应值', async () => {
+      const rows = Array.from({ length: 1500 }, (_, id) => ({ id, items: [id] }));
+      rows[500].rare = 'onlyHere';
+      load(JSON.stringify(rows));
+      ok(document.querySelector('#grid th[data-col="rare"]'), '首屏包含稀有列');
+      ok($('statusText').textContent.includes('1500 个嵌套子表'), '子表计数覆盖整表');
+      $('searchInput').value = 'onlyHere'; input($('searchInput'));
+      await sleep(180);
+      eq(rowsShown(), 1, '搜索只命中一个记录');
+      $('btnExport').click();
+      document.querySelector('.popover [data-export="tsv"]').click();
+      eq(window.__copied, 'id\titems\trare\n500\t[500]\tonlyHere', '导出包含稀有列和对应值');
+      $('btnSearchClear').click();
+    });
+
+    await test('工具栏筛选入口可选择一列并作用于表格', () => {
+      load('[{"仓库":"深圳"},{"仓库":"上海"}]');
+      $('btnFilters').click();
+      document.querySelector('.popover [data-filter-index="0"]').click();
+      const field = document.querySelector('.popover .filter-contains');
+      field.value = '上海'; input(field);
+      eq(rowsShown(), 1, '按工具栏选中的列筛选');
+      eq(document.querySelector('#grid tr.rec td[data-copy]').dataset.copy, '上海', '保留匹配项');
+      $('btnClearFilter').click();
     });
 
     await test('「示例」填入数据并生成表格', () => {
@@ -149,16 +233,16 @@
       eq(Object.keys(state().subFilters).length, 0, '清除筛选');
     });
 
-    await test('紧凑视图的混合数组筛选与弹层数据一致', () => {
+    await test('紧凑视图的混合数组筛选与行内数据一致', () => {
       inMode('badge');
       load('[{"items":[{"a":{"b":1}},{"a":{"b":2}},"标量"]}]');
       document.querySelector('#grid .badge').click();
-      document.querySelector('.popover .th-filter').click();
+      document.querySelector('#grid .sub .th-filter').click();
       const choices = [...document.querySelectorAll('.filter-list label')];
       eq(choices.map(el => el.querySelector('.mono').textContent).join(','), '{"b":1},{"b":2},— 缺失', '候选值包含原始对象和缺失项');
       for (const choice of choices.slice(0, 2)) choice.querySelector('input').click();
-      eq(document.querySelectorAll('.popover table tbody tr').length, 1, '只保留缺失项');
-      eq(document.querySelector('.popover table tbody tr td:nth-child(2)').textContent, '标量', '缺失项仍在弹层内');
+      eq(document.querySelectorAll('#grid .sub tbody tr').length, 1, '只保留缺失项');
+      eq(document.querySelector('#grid .sub tbody tr td:last-child').textContent, '标量', '缺失项仍在行内子表');
     });
 
     await test('特殊字段可以渲染、筛选并清除条件', () => {
@@ -199,22 +283,22 @@
       eq(popovers().length, 0, '再点一次应关闭');
     });
 
-    await test('徽标：可聚焦，回车打开，弹层里的单元格可框选', () => {
+    await test('徽标：可聚焦，回车打开，子表里的单元格可框选', () => {
       inMode('badge');
       load('[{"o": {"x": 1, "y": "s"}, "list": [1, 2]}]');
-      const badge = document.querySelector('#grid .badge[data-path]');
+      const badge = document.querySelector('#grid .badge[data-sub-key]');
       badge.focus();
       eq(document.activeElement, badge, '徽标应能获得焦点');
       keydown(badge, 'Enter');
-      eq(popovers().length, 1, '回车应打开弹层');
-      const td = document.querySelector('.popover td[data-copy]');
-      ok(td, '弹层里的单元格应带 data-copy（可复制）');
+      eq(popovers().length, 0, '不弹出数据浮窗');
+      const td = document.querySelector('#grid .sub td[data-copy]');
+      ok(td, '子表里的单元格应带 data-copy（可复制）');
       td.dispatchEvent(new MouseEvent('mousedown', { bubbles: true, button: 0, cancelable: true }));
-      eq(JT.selection.selState.active, true, '在弹层里按下应开始框选');
-      ok(JT.selection.selState.table.closest('.popover'), '框选应发生在弹层的表格上');
+      eq(JT.selection.selState.active, true, '在子表里按下应开始框选');
+      ok(JT.selection.selState.table.closest('.subsec'), '框选应发生在子表的表格上');
       JT.selection.clearSelection();
       keydown(document, 'Escape');
-      eq(popovers().length, 0, 'Esc 应关闭弹层');
+      eq(document.querySelectorAll('#grid .subsec').length, 1, 'Esc 保留行内展开');
     });
 
     await test('列头排序按钮：升序 → 降序 → 取消', () => {
@@ -266,19 +350,22 @@
       }
     });
 
-    await test('分栏：拖动改变宽度并记住，双击复位', () => {
-      const divider = $('divider'), main = $('main').getBoundingClientRect();
-      const at = pct => main.left + main.width * pct;   // 坐标按实际布局算，不依赖窗口宽度
+    await test('分隔条：横向拖动改变编辑区宽度并记住，双击复位', () => {
+      const divider = $('divider'), main = $('main');
+      const at = pct => main.getBoundingClientRect().left + main.clientWidth * pct;
       divider.dispatchEvent(new MouseEvent('dblclick', { bubbles: true }));
-      eq($('paneLeft').style.width, '36%', '初始宽度');
-      pointer(divider, 'pointerdown', at(0.36));
+      eq($('paneSource').style.width, '32%', '初始宽度');
+      pointer(divider, 'pointerdown', at(0.32));
       pointer(divider, 'pointermove', at(0.47));
       pointer(divider, 'pointerup', at(0.47));
-      const w = parseFloat($('paneLeft').style.width);
-      ok(Math.abs(w - 47) < 1.5, '拖动后宽度应约为 47%，实际 ' + w);
-      eq(parseFloat(localStorage.getItem('jt-split')), w, '应记住宽度');
+      const width = parseFloat($('paneSource').style.width);
+      ok(Math.abs(width - 47) < 1.5, '拖动后宽度应约为 47%，实际 ' + width);
+      eq(parseFloat(localStorage.getItem('jt-editor-width')), width, '应记住宽度');
       divider.dispatchEvent(new MouseEvent('dblclick', { bubbles: true }));
-      eq($('paneLeft').style.width, '36%', '双击应复位');
+      eq($('paneSource').style.width, '32%', '双击应复位');
+      keydown(divider, 'ArrowRight');
+      eq($('paneSource').style.width, '36%', '可用键盘调整宽度');
+      divider.dispatchEvent(new MouseEvent('dblclick', { bubbles: true }));
     });
 
     await test('帮助：Tab 双向限制在弹窗内，Esc 关闭并归还焦点', () => {
@@ -444,15 +531,58 @@
       JT.selection.clearSelection();
     });
 
-    await test('万项数组弹层按自己的滚动容器绘制，复制和嵌套徽标保留原始值', async () => {
+    await test('宽表双向滚动后表头和单元格对齐，选区仍对应原始列', async () => {
+      inMode('layered');
+      const wrap = $('tableWrap'), grid = $('grid'), rowCount = 320, colCount = 80;
+      const frame = () => new Promise(resolve => requestAnimationFrame(() => requestAnimationFrame(resolve)));
+      const value = (r, c) => `R${r}-C${c}`;
+      load(JSON.stringify(Array.from({ length: rowCount }, (_, r) => Object.fromEntries(
+        Array.from({ length: colCount }, (_, c) => [`field_${c}`, value(r, c)])))));
+      wrap.scrollTop = wrap.scrollLeft = 0;
+      await frame();
+      eq(grid.querySelectorAll('th[data-col]').length, colCount, '保留所有表头');
+      ok(grid.querySelector('tr[data-row="0"]').cells.length < colCount / 2, '只创建窗口内的单元格');
+      wrap.scrollLeft = wrap.scrollWidth;
+      wrap.scrollTop = wrap.scrollHeight;
+      await frame();
+      await frame();
+      const cell = grid.querySelector(`tr[data-row="${rowCount - 1}"] td[data-copy]:last-child`);
+      const header = grid.querySelector(`th[data-col="field_${colCount - 1}"]`);
+      eq(cell?.textContent, value(rowCount - 1, colCount - 1), '右下角显示正确记录');
+      ok(Math.abs(cell.getBoundingClientRect().left - header.getBoundingClientRect().left) < 1, '末列与表头对齐');
+      ok(cell.getBoundingClientRect().bottom <= wrap.getBoundingClientRect().bottom + 1, '末行进入可见区域');
+      ok(wrap.scrollHeight - wrap.clientHeight - wrap.scrollTop <= 1, '同时改变列窗口时滚动位置保持在表底');
+      eq(JT.table.getCellCopyText(cell), value(rowCount - 1, colCount - 1), '单元格复制使用原始列索引');
+      mockClipboard();
+      selectCell(cell);
+      wrap.scrollLeft = 0;
+      await frame();
+      eq(copySelection(), value(rowCount - 1, colCount - 1), '列滚出窗口后仍能复制原选区');
+      JT.selection.clearSelection();
+    });
+
+    await test('长文本滚入虚拟窗口时只绘制预览，仍能复制完整内容', async () => {
+      inMode('layered');
+      const wrap = $('tableWrap'), grid = $('grid'), raw = '<内容>'.repeat(30000) + '末尾';
+      load(JSON.stringify(Array.from({ length: 450 }, (_, i) => ({ id: i, text: i === 300 ? raw : '普通文本', tags: ['A', 'B'] }))));
+      wrap.scrollTop = 300 * 34;
+      await new Promise(resolve => requestAnimationFrame(() => requestAnimationFrame(resolve)));
+      const preview = grid.querySelector('tr[data-row="300"] .celltext');
+      ok(preview?.textContent.endsWith('…') && preview.title.length < 1500, 'DOM 中的长文本与提示都限制长度');
+      eq(JT.table.getCellCopyText(preview.closest('td')), raw, '复制从原始数据取完整内容');
+      const row = preview.closest('tr');
+      eq(row.getBoundingClientRect().height, parseFloat(getComputedStyle(grid).getPropertyValue('--row-h')), '含标签的真实行高与虚拟行高一致');
+    });
+
+    await test('万项行内子表按主滚动容器绘制，复制和嵌套徽标保留原始值', async () => {
       inMode('badge');
       const values = Array.from({ length: 10001 }, (_, i) => i);
       values[0] = 'a\rb\r\nc\n\t"d"';
       values[10000] = ['末行'];
       load(JSON.stringify([{ list: values }]));
       document.querySelector('#grid .badge').click();
-      const parent = popovers()[0].el, body = parent.querySelector('.popover-body'), table = body.querySelector('table');
-      ok(JT.table.windowedTable(table), '弹层数组启用窗口化');
+      const body = $('tableWrap'), table = body.querySelector('table.sub');
+      ok(JT.table.windowedTable(table), '子表数组启用窗口化');
       ok(table.tBodies[0].rows.length < 100, '首屏只生成可见窗口的行');
       mockClipboard();
       selectCell(table.querySelector('tr[data-row="0"] td[data-copy]'));
@@ -460,18 +590,13 @@
       for (let i = 0; i < 20 && !table.querySelector('tr[data-row="10000"]'); i++) await sleep(20);
       eq(table.querySelector('tr[data-row="0"]'), null, '首行已滚出窗口');
       eq(copySelection(), '"a\rb\r\nc\n\t""d"""', '复制窗口外的选中字段并正确转义');
-      table.querySelector('tr[data-row="10000"] .badge').click();
-      eq(popovers().length, 2, '可打开末行的嵌套数组');
-      eq(popovers()[1].el.querySelector('td[data-copy]').dataset.copy, '末行', '徽标取到原始下标上的值');
-      JT.popover.closeTopPopover();
-
       table.querySelector('.th-filter').click();
       const q = document.querySelector('.popover .filter-q');
       q.value = '9999'; input(q);
       document.querySelector('.popover .filter-list input').click();
-      const filtered = body.querySelector('table');
+      const filtered = body.querySelector('table.sub');
       eq(JT.table.windowedTable(filtered)?.count, 10000, '排除一项后仍按窗口渲染');
-      eq(JT.table.windowedTable(table), null, '重建弹层时注销旧窗口');
+      eq(JT.table.windowedTable(table), null, '重建子表时注销旧窗口');
       ok(body.scrollTop > 100000, '筛选后保留深处的滚动位置');
       const last = filtered.querySelector('tr[data-row="9999"]');
       ok(last, '筛选完成当下已经渲染末行');
@@ -482,12 +607,13 @@
       contains.value = '末行'; input(contains);
       eq(JT.table.windowedTable(filtered), null, '切换到小结果集时注销旧窗口');
       eq(JT.selection.selState.table, null, '重建时释放旧选区');
-      eq(body.querySelector('tbody tr').cells[0].textContent, '1', '筛选后显示序号从一开始');
+      eq(body.querySelector('table.sub tbody tr').cells[0].textContent, '1', '筛选后显示序号从一开始');
       contains.value = ''; input(contains);
-      const rebuilt = body.querySelector('table');
+      const rebuilt = body.querySelector('table.sub');
       ok(JT.table.windowedTable(rebuilt), '恢复大结果集后再次窗口化');
-      parent.querySelector('.pclose').click();
-      eq(popovers().length, 0, '关闭父弹层时同时关闭筛选面板');
+      document.querySelector('.popover .pclose').click();
+      document.querySelector('#grid .badge').click();
+      eq(popovers().length, 0, '关闭父子表时同时关闭筛选面板');
       eq(JT.table.windowedTable(rebuilt), null, '关闭时注销窗口');
     });
 
@@ -567,6 +693,14 @@
       eq(document.querySelectorAll('#grid .subsec .sub-empty').length, 1, '当前子表显示筛选结果');
       $('btnClearFilter').click();
       eq(document.querySelectorAll('#grid .subsec').length, 1, '清除筛选后回到只有手动展开的那一行');
+      $('btnCols').click();
+      const itemsColumn = [...document.querySelectorAll('.popover .menu-item')].find(el => el.textContent === 'items').querySelector('input');
+      itemsColumn.click();
+      ok($('grid').hasAttribute('data-tw'), '隐藏已展开的子表列后回到窗口渲染');
+      ok($('grid').tBodies[0].rows.length < 100, '隐藏子表列后不会生成整张表');
+      itemsColumn.click();
+      eq(document.querySelectorAll('#grid .subsec').length, 1, '恢复显示列后保留子表展开状态');
+      $('btnCols').click();
     });
 
     await test('表头：有嵌套列才有分组行，顶层那一组不写"顶层字段"', () => {
@@ -591,12 +725,12 @@
       eq(document.querySelectorAll('#grid > tbody > tr.layer-tr:not(.odd)').length, 1, '第 1 条记录的子表行');
     });
 
-    await test('「导出」菜单：三个动作，再点一次关闭，复制的内容跟随当前视图', () => {
+    await test('「导出」菜单：六个动作，再点一次关闭，复制的内容跟随当前视图', () => {
       mockClipboard();
       window.__copied = null;
       load('[{"n":"甲","v":1},{"n":"乙","v":2}]');
       $('btnExport').click();
-      eq([...document.querySelectorAll('.popover [data-export]')].map(b => b.dataset.export).join(','), 'tsv,md,csv', '三个导出动作');
+      eq([...document.querySelectorAll('.popover [data-export]')].map(b => b.dataset.export).join(','), 'xlsx,settings,tsv,md,csv,json', '六个导出动作');
       document.querySelector('.popover [data-export="tsv"]').click();
       eq(window.__copied, 'n\tv\n甲\t1\n乙\t2', '复制 TSV');
       eq(popovers().length, 0, '选完菜单应关闭');
@@ -644,7 +778,7 @@
     });
 
     await test('拖入文件时跨子元素保留提示，读取失败有反馈', () => {
-      const pane = $('paneLeft');
+      const pane = $('paneSource');
       const drag = (type, options) => pane.dispatchEvent(new DragEvent(type, { bubbles: true, cancelable: true, ...options }));
       drag('dragover');
       drag('dragleave', { relatedTarget: $('jsonInput') });
@@ -677,6 +811,7 @@
       colors(first);
       $('btnTheme').click();
       eq(document.documentElement.dataset.theme, first === 'dark' ? 'light' : 'dark', '主题应切换');
+      eq(localStorage.getItem('jt-theme-v2'), document.documentElement.dataset.theme, '保存用户选中的 V2 主题');
       eq($('themeIcon').getAttribute('href'), first === 'dark' ? '#i-moon' : '#i-sun', '图标应指向另一种主题');
       colors(document.documentElement.dataset.theme);
       $('btnTheme').click();
@@ -696,23 +831,23 @@
       inMode('layered');
     });
 
-    await test('全宽表格模式切换与标题栏高度对齐', () => {
+    await test('左右布局对齐，编辑区可收起和展开', () => {
       const ph = document.querySelector('.pane-head').getBoundingClientRect().height;
-      const tt = document.querySelector('.table-toolbar').getBoundingClientRect().height;
-      ok(Math.abs(ph - tt) < 0.5, `左右头部高度对齐（实际 ${ph} vs ${tt}）`);
+      const tt = document.querySelector('.result-tools').getBoundingClientRect().bottom - document.querySelector('.table-toolbar').getBoundingClientRect().top;
+      ok(Math.abs(ph - tt) < 0.5, `两处工具栏高度一致（实际 ${ph} vs ${tt}）`);
       const btn = $('btnExpandPane');
-      eq($('main').classList.contains('table-expanded'), false, '初始为分栏视图');
-      eq(btn.getAttribute('aria-pressed'), 'false', '初始未按下');
+      const source = $('paneSource').getBoundingClientRect(), result = document.querySelector('.pane-result').getBoundingClientRect();
+      ok(source.right < result.left && source.height === result.height, '输入区位于表格左侧，两者等高');
+      eq(btn.getAttribute('aria-expanded'), 'true', '编辑区初始展开');
       btn.click();
-      eq($('main').classList.contains('table-expanded'), true, '点击后进入全宽模式');
-      eq(btn.getAttribute('aria-pressed'), 'true', '全宽态 aria-pressed=true');
-      eq($('expandIcon').getAttribute('href'), '#i-collapse', '全宽态切换收起图标');
-      eq($('paneLeft').getBoundingClientRect().width, 0, '全宽态隐藏左侧面板');
+      eq(btn.getAttribute('aria-expanded'), 'false', '折叠状态读屏可识别');
+      eq($('expandIcon').getAttribute('href'), '#i-chevron', '提示可以展开');
+      eq($('jsonEditor').getBoundingClientRect().height, 0, '折叠时隐藏编辑器');
+      ok(btn.getBoundingClientRect().height > 0, '折叠后仍可操作展开按钮');
       btn.click();
-      eq($('main').classList.contains('table-expanded'), false, '再点恢复分栏');
-      eq(btn.getAttribute('aria-pressed'), 'false', '恢复 aria-pressed=false');
-      eq($('expandIcon').getAttribute('href'), '#i-expand', '恢复展开图标');
-      ok($('paneLeft').getBoundingClientRect().width > 0, '恢复显示左侧面板');
+      eq(btn.getAttribute('aria-expanded'), 'true', '再次点击展开编辑区');
+      eq($('expandIcon').getAttribute('href'), '#i-chevron-up', '提示可以收起');
+      ok($('jsonEditor').getBoundingClientRect().height > 0, '恢复显示编辑器');
     });
 
     await test('大文档防抖等待期间保留旧表，直解完成与解析失败均保留正确状态', async () => {
@@ -729,6 +864,61 @@
       load('{"bad":"' + 'x'.repeat(251000) + '",}');
       ok(state().error?.startsWith('JSON 解析失败'), '应显示 JSON 解析错误');
       eq(state().rows.length, N, '大文档解析失败应保留旧表');
+    });
+
+    await test('识别分页列表，展开明细后定位、搜索和切换数据源', () => {
+      inMode('layered');
+      load('{"code":200,"request-id":"R1","data":{"total":2,"list":[{"id":"P1","tags":["t1"],"items":[{"sku":"A"},{"sku":"B"}]},{"id":"P2","tags":[],"items":[]}]}}');
+      eq($('sourceSelect').selectedOptions[0].textContent, '$.data.list · 2 条', '识别列表');
+      eq(rowsShown(), 2, '业务记录直接作为主表');
+      $('btnOuter').click();
+      ok($('outerFields').textContent.includes('total = 2'), '可查看分页信息');
+      ok($('outerFields').textContent.includes('["request-id"] = R1'), '含特殊字符的外层字段名保持完整');
+      JT.exporter.run('settings');
+      eq($('detailField').value, 'items', 'Excel 明细导出默认优先选择对象数组列');
+      $('cancelExcel').click();
+      $('expandRows').value = 'col:items'; change($('expandRows'));
+      eq(document.querySelectorAll('#grid .subsec').length, 1, '按列展开非空子表');
+      $('expandRows').value = 'close'; change($('expandRows'));
+      eq(document.querySelectorAll('#grid .subsec').length, 0, '全部收起');
+      inMode('flatten');
+      eq(rowsShown(), 3, '两条明细加一条空数组');
+      document.querySelector('#grid tr[data-row="1"] td:last-child').click();
+      eq(document.querySelector('#hl .j-source').textContent, '"B"', '子记录精确定位');
+      $('keepEmpty').click(); eq(rowsShown(), 2, '可跳过空数组'); $('keepEmpty').click();
+      inMode('layered');
+      $('sourceSelect').value = '0'; change($('sourceSelect'));
+      eq(rowsShown(), 1, '切回根对象');
+      eq($('grid').querySelector('td[data-copy]').textContent, '200', '根对象显示接口字段');
+    });
+
+    await test('离线导出 Excel，保留长编号、筛选顺序并支持取消', async () => {
+      load('{"data":[{"id":9007199254740993,"code":"0012"},{"id":2,"code":"0023"}]}');
+      const click = HTMLAnchorElement.prototype.click;
+      let saved = null;
+      try {
+        HTMLAnchorElement.prototype.click = function () { saved = fetch(this.href).then(r => r.arrayBuffer()); };
+        $('btnExport').click();
+        document.querySelector('[data-export="xlsx"]').click();
+        for (let i = 0; i < 160 && !saved && $('excelDialog').open; i++) await sleep(50);
+        ok(saved, '生成 xlsx 文件 ' + $('estimate').textContent);
+        const data = new Uint8Array(await saved);
+        eq(data[0], 80, 'ZIP 文件头 P'); eq(data[1], 75, 'ZIP 文件头 K');
+        JT.loadExcelJS();
+        const wb = new window.ExcelJS.Workbook();
+        await wb.xlsx.load(data);
+        const sheet = wb.worksheets[0];
+        eq(sheet.getCell('A1').value, 'id', '第一行直接是业务表头');
+        eq(sheet.getCell('A2').value, '9007199254740993', '长整数作为文本');
+        eq(sheet.getCell('B2').value, '0012', '保留前导零');
+        eq(sheet.getCell('A3').value, 2, '普通数字仍是数值');
+        saved = null;
+        JT.exporter.run('settings'); $('saveExcel').click(); $('cancelExcel').click();
+        await sleep(80); eq(saved, null, '取消后无文件下载');
+      } finally {
+        HTMLAnchorElement.prototype.click = click;
+        if ($('excelDialog').open) $('cancelExcel').click();
+      }
     });
 
     await test('「清空」回到空状态', () => {

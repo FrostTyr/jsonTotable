@@ -233,7 +233,9 @@ function loadEngineContext() {
   global.window = {};
   const isV2 = fs.existsSync(path.join(ROOT, 'js', 'engine.js'));
   if (isV2) {
-    vm.runInThisContext(fs.readFileSync(path.join(ROOT, 'js', 'engine.js'), 'utf8'), { filename: 'engine.js' });
+    for (const file of ['data-source.js', 'flatten.js', 'engine.js']) {
+      vm.runInThisContext(fs.readFileSync(path.join(ROOT, 'js', file), 'utf8'), { filename: file });
+    }
     vm.runInThisContext(fs.readFileSync(path.join(ROOT, 'js', 'editor.js'), 'utf8'), { filename: 'editor.js' });
     return { version: 'v2', win: global.window };
   }
@@ -402,6 +404,22 @@ function runNodeBenchmarks(datasets) {
     }
     results.search_wide50k_incremental = { ...stats(times), check };
     console.log('  search_wide50k_incremental (3 keystrokes):', results.search_wide50k_incremental.medianMs, 'ms', JSON.stringify(check));
+  }
+  // 每行都有 REQ- 开头的编号，继续输入 z 后全部失配，避免只测少量候选行。
+  {
+    const times = [];
+    let check;
+    for (let i = 0; i < 5; i++) {
+      S.state.search = 'REQ-';
+      const before = S.currentView().idxs.length;
+      S.state.search = 'REQ-z';
+      const start = performance.now();
+      const after = S.currentView().idxs.length;
+      times.push(performance.now() - start);
+      check = { before, after };
+    }
+    results.search_wide50k_all_to_none = { ...stats(times), check };
+    console.log('  search_wide50k_all_to_none:', results.search_wide50k_all_to_none.medianMs, 'ms', JSON.stringify(check));
   }
   S.state.search = '';
 
