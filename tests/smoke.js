@@ -350,14 +350,23 @@
       }
     });
 
-    await test('分隔条：横向拖动改变编辑区宽度并记住，双击复位', () => {
-      const divider = $('divider'), main = $('main');
+    await test('分隔条：横向拖动改变编辑区宽度并记住，双击复位', async () => {
+      const divider = $('divider'), main = $('main'), ta = $('jsonInput');
       const at = pct => main.getBoundingClientRect().left + main.clientWidth * pct;
+      load(JSON.stringify(Array.from({ length: 60 }, (_, i) => ({ id: i, text: 'line_' + i })), null, 2));
+      ta.scrollTop = 300;
+      ta.dispatchEvent(new Event('scroll'));
+      const beforeTransform = $('gutterInner').style.transform;
+      ok(beforeTransform && beforeTransform !== 'translateY(0px)', '滚动后行号层应已偏移');
       divider.dispatchEvent(new MouseEvent('dblclick', { bubbles: true }));
       eq($('paneSource').style.width, '32%', '初始宽度');
       pointer(divider, 'pointerdown', at(0.32));
       pointer(divider, 'pointermove', at(0.47));
+      await new Promise(r => requestAnimationFrame(r));
+      eq($('gutterInner').style.transform, beforeTransform, '拖动中编辑区不应跳回顶部');
       pointer(divider, 'pointerup', at(0.47));
+      await new Promise(r => requestAnimationFrame(() => requestAnimationFrame(r)));
+      ok(Math.abs(ta.scrollTop - 300) < 5, '松开后编辑区滚动位置应保持不变，实际 ' + ta.scrollTop);
       const width = parseFloat($('paneSource').style.width);
       ok(Math.abs(width - 47) < 1.5, '拖动后宽度应约为 47%，实际 ' + width);
       eq(parseFloat(localStorage.getItem('jt-editor-width')), width, '应记住宽度');

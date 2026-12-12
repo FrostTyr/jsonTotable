@@ -204,32 +204,82 @@
   });
 
   const MIN = 22, MAX = 65, DEF = 32;
-  let widthPct = DEF, dragStart = null;
+  let widthPct = DEF, dragStart = null, dragRaf = 0, pendingPct = null, restoreInputRaf = 0, dragScroll = null;
   function setWidth(pct, save = false) {
-    widthPct = Number(Math.min(MAX, Math.max(MIN, pct)).toFixed(2));
-    pane.style.width = widthPct + '%';
-    divider.setAttribute('aria-valuenow', Math.round(widthPct));
+    const next = Number(Math.min(MAX, Math.max(MIN, pct)).toFixed(2));
+    if (next !== widthPct || !pane.style.width) {
+      widthPct = next;
+      pane.style.width = widthPct + '%';
+      divider.setAttribute('aria-valuenow', Math.round(widthPct));
+    }
     if (save) ls('jt-editor-width', widthPct);
   }
   const saved = parseFloat(ls('jt-editor-width'));
   setWidth(Number.isFinite(saved) ? saved : DEF);
+  const restoreInput = () => {
+    if (restoreInputRaf) { cancelAnimationFrame(restoreInputRaf); restoreInputRaf = 0; }
+    if (!input.style.contentVisibility) return;
+    const pos = dragScroll; dragScroll = null;
+    input.style.contentVisibility = '';
+    if (pos) { input.scrollTop = pos.top; input.scrollLeft = pos.left; }
+    JT.editor.resize();
+  };
+  on(pane, 'pointerdown', restoreInput);
+  on(input, 'focus', restoreInput);
   const setDrag = active => {
-    divider.classList.toggle('active', active);
-    document.body.style.cursor = active ? 'col-resize' : '';
-    document.body.style.userSelect = active ? 'none' : '';
+    JT.ui.resizing = active;
+    const grid = $('grid'), hl = $('hl'), editor = $('jsonEditor'), wrap = $('tableWrap');
+    if (active) {
+      if (restoreInputRaf) { cancelAnimationFrame(restoreInputRaf); restoreInputRaf = 0; }
+      const mw = dragStart?.mainWidth || main.clientWidth;
+      const maxW = Math.ceil(mw * MAX / 100);
+      const plain = editor?.classList.contains('is-plain');
+      const inW = plain ? input.offsetWidth : 0, hlW = hl ? hl.offsetWidth : 0;
+      const gw = grid && (grid.scrollWidth > (wrap?.clientWidth || 0) || grid.rows.length > 30) ? grid.offsetWidth : 0;
+      if (!plain && !input.style.contentVisibility) dragScroll = { top: input.scrollTop, left: input.scrollLeft };
+      divider.classList.add('active');
+      if (plain) {
+        const tw = Math.max(inW, maxW);
+        if (tw > 0) { input.style.flex = 'none'; input.style.width = tw + 'px'; }
+      } else {
+        input.style.contentVisibility = 'hidden';
+      }
+      if (hl && maxW > 0) { hl.style.right = 'auto'; hl.style.width = Math.max(hlW, maxW) + 'px'; }
+      if (gw > 0) grid.style.width = gw + 'px';
+    } else {
+      divider.classList.remove('active');
+      input.style.flex = input.style.width = '';
+      if (hl) hl.style.right = hl.style.width = '';
+      if (grid) grid.style.width = '';
+      JT.editor.resize();
+      JT.table.twRefresh();
+      if (input.style.contentVisibility) restoreInputRaf = requestAnimationFrame(restoreInput);
+    }
   };
   on(divider, 'pointerdown', e => {
     if (e.button !== 0) return;
     e.preventDefault(); divider.focus({ preventScroll: true });
     try { divider.setPointerCapture(e.pointerId); } catch {}
-    dragStart = { x: e.clientX, widthPct }; setDrag(true);
+    dragStart = { x: e.clientX, widthPct, mainWidth: main.clientWidth || 1 };
+    pendingPct = null;
+    setDrag(true);
   });
   on(divider, 'pointermove', e => {
-    if (dragStart) setWidth(dragStart.widthPct + (e.clientX - dragStart.x) / main.clientWidth * 100);
+    if (!dragStart) return;
+    pendingPct = dragStart.widthPct + (e.clientX - dragStart.x) / dragStart.mainWidth * 100;
+    if (!dragRaf) dragRaf = requestAnimationFrame(() => {
+      dragRaf = 0;
+      if (pendingPct !== null) { const p = pendingPct; pendingPct = null; setWidth(p); }
+    });
   });
   const endDrag = () => {
     if (!dragStart) return;
-    dragStart = null; setDrag(false); setWidth(widthPct, true);
+    if (dragRaf) { cancelAnimationFrame(dragRaf); dragRaf = 0; }
+    const finalPct = pendingPct !== null ? pendingPct : widthPct;
+    pendingPct = null;
+    dragStart = null;
+    setWidth(finalPct, true);
+    setDrag(false);
   };
   for (const ev of ['pointerup', 'pointercancel']) { on(divider, ev, endDrag); on(document, ev, endDrag); }
   on(divider, 'lostpointercapture', endDrag);

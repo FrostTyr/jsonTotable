@@ -126,7 +126,7 @@
   const measureTop = w => { w.topOff = w.tbody.getBoundingClientRect().top - w.wrap.getBoundingClientRect().top + w.wrap.scrollTop; };
   const twRegister = payload => { const id = 'tw' + (++twSeq); twPending.set(id, payload); return id; };
   const windowedTable = table => { const w = table && twLive.get(table.dataset.tw); return w?.el === table ? w.payload : null; };
-  const twSchedule = () => { if (!twRaf) twRaf = requestAnimationFrame(() => { twRaf = 0; twRefresh(); }); };
+  const twSchedule = () => { if (!JT.ui?.resizing && !twRaf) twRaf = requestAnimationFrame(() => { twRaf = 0; twRefresh(); }); };
   const twRefresh = root => { for (const w of twLive.values()) if (w.el.isConnected && (!root || root.contains(w.el))) twPaint(w); };
   const twDeactivate = root => { for (const [id, w] of twLive) if (root.contains(w.el)) twLive.delete(id); };
   function twActivate(root, scroller) {

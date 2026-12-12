@@ -172,7 +172,10 @@
     return true;
   }
   function resize() {
-    viewH = 0;
+    if (JT.ui?.resizing || ta.style.contentVisibility) return;
+    const h = ta.clientHeight || 0;
+    if (!pendingLink && h === viewH) return;
+    viewH = h;
     if (pendingLink) revealLinkedValue();
     else if (virtual) scheduleWindow();
   }
@@ -221,7 +224,7 @@
     viewH = ta.clientHeight || 0;
     const unfoldAll = () => { foldedLines.clear(); refreshHighlight(true); ta.focus(); };
     const on = (el, ev, fn, opt) => el?.addEventListener(ev, fn, opt);
-    on(ta, 'scroll', () => { if (!isFolded()) { syncOverlay(ta.scrollTop, ta.scrollLeft); if (virtual) scheduleWindow(); } }, { passive: true });
+    on(ta, 'scroll', () => { if (!JT.ui?.resizing && !ta.style.contentVisibility && !isFolded()) { syncOverlay(ta.scrollTop, ta.scrollLeft); if (virtual) scheduleWindow(); } }, { passive: true });
     on(window, 'resize', resize);
     if (typeof ResizeObserver !== 'undefined') new ResizeObserver(resize).observe(editor);
     on(gutter, 'click', e => {

@@ -130,6 +130,7 @@ body { margin: 0; display: flex; flex-direction: column; overflow: hidden; font:
 .pane-result { flex: 1; min-width: min(410px, 85vw); container-type: inline-size; }
 .divider {
   width: 16px; flex: none; cursor: col-resize; display: flex; align-items: center; justify-content: center; touch-action: none;
+  &.active::before { content: ""; position: fixed; inset: 0; z-index: 9999; cursor: col-resize; user-select: none; }
   &::after { content: ""; width: 6px; height: 36px; border-inline: 1px solid var(--border-strong); }
   &:hover::after, &.active::after { border-color: var(--accent); }
   &:focus-visible { outline: 2px solid var(--accent); outline-offset: -2px; border-radius: 4px; }
@@ -179,7 +180,7 @@ select:focus-visible, #fileName:focus-visible { outline: 2px solid var(--focus-r
 .editor {
   --gutter-number-width: calc(var(--gutter-digits, 3) * 1ch);
   --gutter-width: max(48px, calc(var(--gutter-number-width) + 24px));
-  position: relative; flex: 1; min-height: 0; display: flex; overflow: hidden;
+  position: relative; flex: 1; min-height: 0; display: flex; overflow: hidden; contain: strict;
   &.is-plain #jsonInput { color: var(--text); }
   &.is-plain #hl { color: transparent; }
   &.is-folded #jsonInput { opacity: 0; pointer-events: none; }
@@ -229,7 +230,7 @@ select:focus-visible, #fileName:focus-visible { outline: 2px solid var(--focus-r
 }
 html:not([data-theme="dark"]) .seg label.on { background: var(--surface); }
 
-.table-wrap { flex: 1; min-height: 0; overflow: auto; position: relative; contain: content; }
+.table-wrap { flex: 1; min-height: 0; overflow: auto; position: relative; contain: strict; }
 .table-wrap:has(> .grid[data-tw]), .popover-body:has(> .grid[data-tw]) { overflow-anchor: none; }
 table.grid { border-collapse: separate; border-spacing: 0; width: 100%; font: 400 var(--fs-code)/1.4 var(--mono); }
 table.grid[data-tw] { table-layout: fixed; --tw-row-height: var(--row-h); }
@@ -238,8 +239,7 @@ table.grid[data-tw] { table-layout: fixed; --tw-row-height: var(--row-h); }
 .grid[data-tw] > tbody > tr[data-row] > td.tw-col-gap { padding-inline: 0; }
 .grid tr.tw-gap > td { padding: 0; border: 0; background: transparent; }
 .grid :is(th, td) { padding: 6px 10px; text-align: left; white-space: nowrap; border-bottom: 1px solid var(--border); }
-.grid thead th { position: sticky; top: 0; z-index: 2; font-weight: 600; user-select: none; background: var(--glass); -webkit-backdrop-filter: blur(10px); backdrop-filter: blur(10px); }
-.grid[data-tw] > thead th { background: var(--surface-2); -webkit-backdrop-filter: none; backdrop-filter: none; }
+.grid thead th { position: sticky; top: 0; z-index: 2; font-weight: 600; user-select: none; background: var(--surface-2); }
 .grid thead th[data-col] { cursor: pointer; }
 .grid thead .path-row th { top: 0; z-index: 4; height: var(--path-h); padding: 3px 10px; cursor: default; border-bottom: 0; color: var(--accent); font: 500 11px/1.3 var(--mono); }
 .grid thead .path-row th:not(.idx) + th { border-left: 1px solid var(--border); }
