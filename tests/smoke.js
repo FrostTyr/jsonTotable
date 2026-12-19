@@ -58,7 +58,8 @@
       eq(document.documentElement.dataset.theme, 'light', '新用户默认浅色主题');
       eq(state().hasData, false, 'hasData');
       eq($('emptyState').hidden, false, '空状态应可见');
-      ok(getComputedStyle(document.body).fontFamily.includes('CaskaydiaMono Nerd Font'), '界面使用指定字体');
+      ok(getComputedStyle($('jsonInput')).fontFamily.includes('CaskaydiaMono Nerd Font'), '编辑器使用指定等宽字体');
+      ok(!getComputedStyle(document.body).fontFamily.startsWith('"CaskaydiaMono Nerd Font"'), '界面使用无衬线字体');
       for (const weight of [400, 600]) {
         const faces = await document.fonts.load(`${weight} 13px "CaskaydiaMono Nerd Font"`, 'JSON 123');
         ok(faces.some(face => face.status === 'loaded'), `成功本地加载 ${weight} 字重`);
@@ -574,7 +575,8 @@
       inMode('layered');
       const wrap = $('tableWrap'), grid = $('grid'), raw = '<内容>'.repeat(30000) + '末尾';
       load(JSON.stringify(Array.from({ length: 450 }, (_, i) => ({ id: i, text: i === 300 ? raw : '普通文本', tags: ['A', 'B'] }))));
-      wrap.scrollTop = 300 * 34;
+      const rowH = parseFloat(getComputedStyle(grid).getPropertyValue('--row-h')) || 38;
+      wrap.scrollTop = 300 * rowH;
       await new Promise(resolve => requestAnimationFrame(() => requestAnimationFrame(resolve)));
       const preview = grid.querySelector('tr[data-row="300"] .celltext');
       ok(preview?.textContent.endsWith('…') && preview.title.length < 1500, 'DOM 中的长文本与提示都限制长度');
@@ -842,8 +844,8 @@
 
     await test('左右布局对齐，编辑区可收起和展开', () => {
       const ph = document.querySelector('.pane-head').getBoundingClientRect().height;
-      const tt = document.querySelector('.result-tools').getBoundingClientRect().bottom - document.querySelector('.table-toolbar').getBoundingClientRect().top;
-      ok(Math.abs(ph - tt) < 0.5, `两处工具栏高度一致（实际 ${ph} vs ${tt}）`);
+      const tt = document.querySelector('.table-toolbar').getBoundingClientRect().height;
+      ok(Math.abs(ph - tt) < 0.5, `两处主标题栏高度一致（实际 ${ph} vs ${tt}）`);
       const btn = $('btnExpandPane');
       const source = $('paneSource').getBoundingClientRect(), result = document.querySelector('.pane-result').getBoundingClientRect();
       ok(source.right < result.left && source.height === result.height, '输入区位于表格左侧，两者等高');

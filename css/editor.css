@@ -1,0 +1,162 @@
+/* JSON 编辑器：严格同步 #hl 与 #jsonInput 度量参数，防止高亮错位 */
+.editor {
+  --gutter-number-width: calc(var(--gutter-digits, 3) * 1ch);
+  --gutter-width: max(52px, calc(var(--gutter-number-width) + 28px));
+  position: relative;
+  flex: 1;
+  min-height: 0;
+  display: flex;
+  overflow: hidden;
+  contain: strict;
+  background: var(--surface);
+}
+.editor.is-plain #jsonInput { color: var(--text); }
+.editor.is-plain #hl { color: transparent; }
+.editor.is-folded #jsonInput { opacity: 0; pointer-events: none; }
+.editor.is-folded #hl { z-index: 1; overflow: auto; pointer-events: auto; }
+
+.editor-gutter {
+  position: absolute;
+  inset: 0 auto 0 0;
+  z-index: 3;
+  width: var(--gutter-width);
+  overflow: hidden;
+  background: var(--gutter);
+  border-right: 1px solid var(--border);
+  color: var(--subtle);
+  user-select: none;
+  font: 400 var(--fs-code)/var(--lh-code) var(--mono);
+  font-variant-numeric: tabular-nums;
+}
+#gutterInner {
+  padding: 12px 7px 12px 0;
+}
+.gutter-line, #hl .code-line {
+  height: var(--lh-code);
+  line-height: var(--lh-code);
+  white-space: pre;
+}
+#hl .code-line { display: block; }
+.gutter-line {
+  display: flex;
+  align-items: center;
+  justify-content: flex-end;
+  gap: 3px;
+  font-size: 12px;
+}
+.gutter-line.err {
+  background: var(--err-soft);
+  box-shadow: inset 2.5px 0 0 var(--err);
+}
+.gutter-line.err .line-num {
+  color: var(--err);
+  font-weight: 600;
+}
+.gutter-line.source-linked {
+  color: var(--accent);
+  font-weight: 600;
+  background: var(--accent-soft);
+  box-shadow: inset 2.5px 0 0 var(--accent);
+}
+
+.fold-toggle, .fold-btn, .fold-placeholder {
+  width: 14px;
+  height: var(--lh-code);
+  flex: none;
+}
+.fold-toggle, .fold-btn {
+  border: 0;
+  background: transparent;
+  color: var(--subtle);
+  cursor: pointer;
+  padding: 0;
+  border-radius: 3px;
+  font: 700 10.5px/var(--lh-code) var(--mono);
+  text-align: center;
+  transition: color .14s, background-color .14s;
+}
+.fold-toggle:hover, .fold-btn:hover {
+  color: var(--accent);
+  background: var(--hover);
+}
+.line-num {
+  flex: 0 0 var(--gutter-number-width);
+  text-align: right;
+}
+
+.folded-banner {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  flex: none;
+  padding: 6px 14px;
+  font-size: 12px;
+  background: var(--accent-soft);
+  border-bottom: 1px solid var(--accent-border);
+  color: var(--accent);
+}
+.folded-banner-btn {
+  border: 0;
+  background: transparent;
+  color: inherit;
+  font: 600 12px/1 var(--sans);
+  cursor: pointer;
+  padding: 3px 7px;
+  border-radius: 5px;
+}
+.folded-banner-btn:hover { background: var(--hover); }
+
+/* 严格保持 #hl 与 #jsonInput 排版完全一致 */
+#hl, #jsonInput {
+  padding: 12px 14px 12px calc(var(--gutter-width) + 12px);
+  tab-size: 2;
+  font: 400 var(--fs-code)/var(--lh-code) var(--mono);
+  letter-spacing: normal;
+  word-spacing: normal;
+  font-kerning: none;
+  font-synthesis: none;
+}
+#hl {
+  position: absolute;
+  inset: 0;
+  margin: 0;
+  border: 0;
+  overflow: clip;
+  pointer-events: none;
+  white-space: pre;
+  color: var(--text);
+  z-index: 0;
+}
+#hl code {
+  display: block;
+  font: inherit;
+  will-change: transform;
+}
+#jsonInput {
+  flex: 1;
+  min-width: 0;
+  min-height: 0;
+  border: 0;
+  outline: none;
+  resize: none;
+  position: relative;
+  z-index: 1;
+  background: transparent;
+  color: transparent;
+  caret-color: var(--accent);
+}
+#jsonInput::placeholder { color: var(--subtle); }
+#jsonInput::selection { background: var(--sel-bg); }
+
+/* JSON 语法着色（对应 smoke.js 断言颜色变量） */
+.j-key, .j-k { color: var(--j-key); }
+.j-str, .j-s { color: var(--j-str); }
+.j-num, .j-true, .j-false, .j-null, .j-n, .j-b { color: var(--j-lit); }
+.j-colon, .j-c { color: var(--j-colon); }
+.j-q, .j-punct, .j-p { color: var(--j-punct); }
+.j-source {
+  background: var(--sel-bg);
+  border-radius: 3px;
+  box-shadow: 0 0 0 1px var(--link-ring);
+}

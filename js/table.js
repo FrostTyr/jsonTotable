@@ -170,6 +170,18 @@
     w.from = from; w.to = to; if (selState.table === w.el) paintSelection();
   }
 
+  /* ── 分组表头语义类（不改动 engine.js） ── */
+  function pathHeaderHTML(cols) {
+    if (!E.hasPathHeader(cols)) return '';
+    let html = '<tr class="path-row"><th class="idx" aria-label="行号"></th>';
+    for (let i = 0, end; i < cols.length; i = end) {
+      const p = E.columnParent(cols[i]);
+      for (end = i + 1; end < cols.length && E.columnParent(cols[end]) === p; end++);
+      html += `<th colspan="${end - i}"${p ? ' class="group-cell group-start group-end"' : ''}>${p ? E.esc(p) : ''}</th>`;
+    }
+    return html + '</tr>';
+  }
+
   /* ── 分组内联子表 ── */
   const subRowsHTML = (cols, odd, valAt, pathAt, keyAt) => cols.map((col, c) => {
     const v = valAt(c), k = keyAt(c), p = pathAt(c);
@@ -178,8 +190,8 @@
     const caption = obj ? Object.keys(v).length + ' 字段' : E.subCapText(v, p);
     const id = subExports.push({ name: col, path: p, value: v }) - 1;
     return `<tr class="layer-tr${odd ? ' odd' : ''}"><td class="idx"></td><td colspan="${cols.length}">
-      <section class="subsec"><div class="subcap">${E.esc(col)} · ${caption}
-        <button class="pane-action" data-sub-export="${id}">导出子表</button>
+      <section class="subsec sub-card"><div class="subcap"><div class="subcap-title"><span class="subcap-path">${E.esc(col)}</span><span class="subcap-count">${caption}</span></div>
+        <button type="button" class="sub-export-btn" data-sub-export="${id}">${icon('i-download', 12)}导出子表</button>
       </div>${layeredSubTable(obj ? [v] : v, p, k, obj)}</section></td></tr>`;
   }).join('');
   function layeredSubTable(arr, path, key, obj) {
@@ -188,7 +200,7 @@
     const sk = (i, c) => JSON.stringify([key, i, c]);
     const sp = (i, c) => Array.isArray(arr[i]) ? path.concat(null) : path.concat(state.mode === 'badge' ? c : c.split('.'));
     const cls = 'grid sub' + (E.hasPathHeader(cols) ? ' grouped' : '');
-    const head = `<thead>${E.pathHeaderHTML(cols)}<tr class="field-row"><th class="idx">#</th>${cols.map(c =>
+    const head = `<thead>${pathHeaderHTML(cols)}<tr class="field-row"><th class="idx">#</th>${cols.map(c =>
       `<th title="${E.esc(c)}">${E.esc(E.columnLabel(c))}${obj ? '' : subFunnelHTML(path, c)}</th>`).join('')}</tr></thead>`;
     if (!idxs.length) return `<table class="${cls}">${head}<tbody><tr><td class="idx"></td><td colspan="${cols.length}" class="sub-empty">已按筛选条件排除全部 ${all.length} 项</td></tr></tbody></table>`;
     const virtual = idxs.length > TW_MIN && !(state.subOpen.size && [...state.subOpen].some(k => k.startsWith('[' + JSON.stringify(key) + ',')));
@@ -218,7 +230,7 @@
     subExports.length = 0; grid.classList.add('layered');
     if (!state.hasData || !state.rows.length) { grid.innerHTML = ''; $('emptyState').hidden = false; $('emptyTitle').textContent = !state.hasData ? (state.error ? 'JSON 有误，未能生成表格' : '粘贴 JSON 或导入文件') : '数组为空，没有可显示的行'; return; }
     $('emptyState').hidden = true;
-    const view = displayedView = E.currentView(), nRows = view.idxs.length, cols = view.cols, pathRow = E.pathHeaderHTML(cols), numFlags = cols.map(c => E.isNumCol(c, view.idxs)), paths = cols.map(c => E.columnPath(c));
+    const view = displayedView = E.currentView(), nRows = view.idxs.length, cols = view.cols, pathRow = pathHeaderHTML(cols), numFlags = cols.map(c => E.isNumCol(c, view.idxs)), paths = cols.map(c => E.columnPath(c));
     lastShown = nRows; grid.classList.toggle('grouped', !!pathRow);
     const head = `<thead>${pathRow}<tr class="field-row"><th class="idx">#</th>${cols.map((col, c) => {
       const sorted = state.sort.col === col, cls = [numFlags[c] && 'num-cell', sorted && 'sorted'].filter(Boolean).join(' ');
@@ -246,6 +258,18 @@
     }).join('')}</tbody>`;
     twActivate(grid, wrap);
     if (scroll) { wrap.scrollTop = scroll; twRefresh(grid); }
+    const chipsEl = $('activeChips');
+    if (chipsEl) {
+      const chips = [];
+      if (state.sort.dir && state.sort.col != null) {
+        chips.push(`<span class="sort-chip">排序：${E.esc(E.columnLabel(state.sort.col))} ${state.sort.dir === 1 ? '↑' : '↓'}<button type="button" class="chip-close" data-clear-sort aria-label="清除排序" title="清除排序">${icon('i-close', 10)}</button></span>`);
+      }
+      if (state.subOpen.size > 0) {
+        chips.push(`<span class="meta-chip">已展开 ${state.subOpen.size} 个子表</span>`);
+      }
+      chipsEl.innerHTML = chips.join('');
+      chipsEl.hidden = !chips.length;
+    }
     return view;
   }
   const render = () => { updateStatus(); refresh(); JT.editor?.flushHighlight(); };
@@ -265,6 +289,18 @@
     summary.hidden = !state.hasData;
     summary.textContent = `${shown.toLocaleString()} 行 · ${displayedView?.cols.length ?? 0} 列`;
     $('tableStats').textContent = !total ? '—' : `${total} 行 × ${state.columns.length} 列${state.search.trim() || n ? ` · 过滤出 ${shown} / ${total} 行` : ''}${n ? ` · ${n} 处筛选中` : ''}${state.sort.dir ? ` · 按「${state.sort.col}」${state.sort.dir === 1 ? '升' : '降'}序` : ''}`;
+    const chipsEl = $('activeChips');
+    if (chipsEl) {
+      const chips = [];
+      if (state.sort.dir && state.sort.col != null) {
+        chips.push(`<span class="sort-chip">排序：${E.esc(E.columnLabel(state.sort.col))} ${state.sort.dir === 1 ? '↑' : '↓'}<button type="button" class="chip-close" data-clear-sort aria-label="清除排序" title="清除排序">${icon('i-close', 10)}</button></span>`);
+      }
+      if (state.subOpen.size > 0) {
+        chips.push(`<span class="meta-chip">已展开 ${state.subOpen.size} 个子表</span>`);
+      }
+      chipsEl.innerHTML = chips.join('');
+      chipsEl.hidden = !chips.length;
+    }
     return view;
   }
 
@@ -273,7 +309,7 @@
   const getCellCopyText = td => { const w = windowedTable(td?.closest('table.grid')); return w ? w.copyCell(Number(td.parentElement.dataset.row), columnIndex(td)) : (td?.dataset.copy ?? ''); };
   const selRange = () => ({ table: selState.table, lo: Math.min(selState.r1, selState.r2), hi: Math.max(selState.r1, selState.r2), clo: Math.min(selState.c1, selState.c2), chi: Math.max(selState.c1, selState.c2) });
   const rowIndex = (td, table) => (windowedTable(table) ? Number(td.parentElement.dataset.row) : td.parentElement.rowIndex);
-  const clearSelDom = () => document.querySelectorAll('td.cell-sel').forEach(td => td.classList.remove('cell-sel'));
+  const clearSelDom = () => document.querySelectorAll('td.cell-sel').forEach(td => td.classList.remove('cell-sel', 'cell-sel-t', 'cell-sel-b', 'cell-sel-l', 'cell-sel-r'));
   const clearSource = () => { $('sourceLocation').textContent = ''; JT.editor?.clearLink(); };
   const clearSelection = () => { selState.active = selState.dragging = false; selState.table = null; clearSelDom(); clearSource(); };
   function paintSelection() {
@@ -285,7 +321,13 @@
         for (const td of tr.cells) {
           if (td.dataset.copy === undefined) continue;
           const c = columnIndex(td);
-          if (c >= clo && c <= chi) td.classList.add('cell-sel');
+          if (c >= clo && c <= chi) {
+            td.classList.add('cell-sel');
+            if (row === lo) td.classList.add('cell-sel-t');
+            if (row === hi) td.classList.add('cell-sel-b');
+            if (c === clo) td.classList.add('cell-sel-l');
+            if (c === chi) td.classList.add('cell-sel-r');
+          }
         }
       }
     }
@@ -360,6 +402,12 @@
     if (inited) return;
     inited = true; grid = $('grid'); wrap = $('tableWrap');
     grid.addEventListener('click', onGridClick); wrap.addEventListener('scroll', twSchedule, { passive: true });
+    $('activeChips')?.addEventListener('click', e => {
+      if (e.target.closest('[data-clear-sort]')) {
+        state.sort = { col: null, dir: 0 };
+        refresh();
+      }
+    });
     window.addEventListener('resize', () => { for (const w of twLive.values()) if (w.el.isConnected) measureTop(w); twSchedule(); });
     if (typeof ResizeObserver !== 'undefined') new ResizeObserver(twSchedule).observe(wrap);
     document.addEventListener('mousedown', selDown); document.addEventListener('mouseup', () => { selState.dragging = false; });

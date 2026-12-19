@@ -1,0 +1,674 @@
+/* 毛玻璃浮层、外层字段悬浮面板、统一弹窗（帮助 / Excel 导出）与 Toast */
+@keyframes popIn {
+  from { opacity: 0; transform: translateY(-4px) scale(.98); }
+  to { opacity: 1; transform: none; }
+}
+
+/* ── 通用毛玻璃浮层（筛选 / 列设置 / 导出菜单） ── */
+.popover {
+  position: fixed;
+  z-index: 1000;
+  max-width: min(640px, 92vw);
+  max-height: 62vh;
+  display: flex;
+  flex-direction: column;
+  overflow: hidden;
+  border-radius: var(--r-l);
+  background: var(--popover-bg);
+  -webkit-backdrop-filter: blur(18px);
+  backdrop-filter: blur(18px);
+  border: 1px solid var(--border-strong);
+  box-shadow: var(--shadow-pop);
+  animation: popIn .12s ease-out;
+}
+.popover .kv-key { color: var(--muted); }
+.popover-head, .phead {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  padding: 9px 10px 9px 14px;
+  border-bottom: 1px solid var(--border);
+  flex: none;
+}
+.ptitle {
+  font: 600 12.5px/1.3 var(--mono);
+  color: var(--text);
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  flex: 1;
+}
+.ptitle .pcrumb {
+  color: var(--muted);
+  font-weight: 400;
+}
+.pclose {
+  border: 0;
+  background: transparent;
+  color: var(--muted);
+  cursor: pointer;
+  font-size: 12px;
+  width: 24px;
+  height: 24px;
+  border-radius: 6px;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  flex: none;
+  transition: background-color .14s, color .14s;
+}
+.pclose:hover {
+  background: var(--surface-3);
+  color: var(--text);
+}
+.popover-body, .pbody { overflow: auto; }
+
+.menu-actions {
+  display: flex;
+  gap: 6px;
+  padding: 7px 12px;
+  border-bottom: 1px solid var(--border);
+}
+.menu-actions button {
+  border: 0;
+  background: transparent;
+  color: var(--accent);
+  cursor: pointer;
+  font: 500 12px/1.3 var(--sans);
+  padding: 3px 6px;
+  border-radius: 5px;
+}
+.menu-actions button:hover { background: var(--accent-soft); }
+
+.menu-item {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  padding: 6px 14px;
+  font-size: var(--fs-ui);
+  color: var(--text);
+  cursor: pointer;
+  white-space: nowrap;
+  transition: background-color .12s, color .12s;
+}
+.menu-item:hover { background: var(--hover); }
+.menu-item input {
+  accent-color: var(--accent);
+  margin: 0;
+}
+.menu-item .mono {
+  max-width: 40ch;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+button.menu-item {
+  width: 100%;
+  border: 0;
+  background: transparent;
+  font: inherit;
+  color: var(--text);
+  text-align: left;
+}
+button.menu-item:hover { color: var(--accent); }
+.menu-hint {
+  margin-left: auto;
+  padding-left: 24px;
+  color: var(--muted);
+  font-size: 11.5px;
+}
+
+/* ── 重设计列筛选面板（两段清晰分区、全宽对齐、精简底栏） ── */
+.filter-popover-body {
+  width: min(320px, 86vw);
+  display: flex;
+  flex-direction: column;
+  overflow: hidden;
+}
+.filter-section {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  padding: 12px 14px;
+}
+.filter-section + .filter-section {
+  border-top: 1px solid var(--border);
+}
+.filter-values-sec {
+  min-height: 0;
+  flex: 1 1 auto;
+  padding-bottom: 10px;
+}
+.filter-sec-head {
+  display: flex;
+  align-items: center;
+  gap: 7px;
+  min-height: 20px;
+}
+.filter-sec-label {
+  font: 600 11.5px/1 var(--sans);
+  color: var(--muted);
+  letter-spacing: .01em;
+}
+.filter-active-badge {
+  margin-left: auto;
+  padding: 2px 7px;
+  border-radius: 99px;
+  background: var(--accent-soft);
+  color: var(--accent);
+  font: 600 10.5px/1.2 var(--sans);
+}
+.filter-inline-acts {
+  margin-left: auto;
+  display: inline-flex;
+  align-items: center;
+  gap: 2px;
+}
+.filter-inline-acts button {
+  border: 0;
+  background: transparent;
+  color: var(--accent);
+  cursor: pointer;
+  font: 500 11.5px/1.2 var(--sans);
+  padding: 3px 6px;
+  border-radius: 5px;
+  transition: background-color .14s;
+}
+.filter-inline-acts button:hover {
+  background: var(--accent-soft);
+}
+.filter-count {
+  color: var(--subtle);
+  background: var(--surface-3);
+  padding: 2px 6px;
+  border-radius: 99px;
+  font: 500 10.5px/1.2 var(--mono);
+  font-variant-numeric: tabular-nums;
+}
+.filter-input-wrap {
+  display: flex;
+  align-items: center;
+  gap: 7px;
+  height: 32px;
+  padding: 0 9px;
+  border: 1px solid var(--border-strong);
+  border-radius: var(--r-s);
+  background: var(--surface);
+  color: var(--subtle);
+  transition: border-color .14s, box-shadow .14s, background-color .14s;
+}
+.filter-input-wrap.is-compact {
+  height: 30px;
+  background: var(--surface-2);
+}
+.filter-input-wrap:focus-within {
+  border-color: var(--accent);
+  background: var(--surface);
+  box-shadow: 0 0 0 3px var(--focus-ring);
+}
+.filter-input-wrap input[type="text"] {
+  flex: 1 1 auto;
+  min-width: 0;
+  width: 100%;
+  border: 0;
+  outline: none;
+  padding: 0;
+  background: transparent;
+  color: var(--text);
+  font: 400 12.5px/1.3 var(--sans);
+}
+.filter-input-wrap input[type="text"]::placeholder {
+  color: var(--subtle);
+}
+.filter-clear-input {
+  width: 18px;
+  height: 18px;
+  border: 0;
+  padding: 0;
+  border-radius: 99px;
+  background: var(--surface-3);
+  color: var(--muted);
+  cursor: pointer;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  flex: none;
+  transition: background-color .14s, color .14s;
+}
+.filter-clear-input:hover {
+  background: var(--accent);
+  color: var(--accent-fg);
+}
+.filter-list {
+  overflow: auto;
+  max-height: 34vh;
+  margin: 0 -4px;
+  padding: 2px 4px 0;
+  display: flex;
+  flex-direction: column;
+  gap: 1px;
+}
+.filter-list .menu-item {
+  height: 32px;
+  padding: 0 8px;
+  border-radius: 6px;
+  gap: 8px;
+  flex: none;
+}
+.filter-list .menu-item .mono {
+  flex: 1 1 auto;
+  min-width: 0;
+  max-width: none;
+  font-size: 12px;
+}
+.filter-only-btn {
+  display: none;
+  flex: none;
+  align-items: center;
+  height: 20px;
+  padding: 0 7px;
+  border: 1px solid var(--accent-border);
+  border-radius: 5px;
+  background: var(--accent-soft);
+  color: var(--accent);
+  font: 500 11px/1 var(--sans);
+  cursor: pointer;
+  white-space: nowrap;
+  transition: background-color .14s, color .14s, border-color .14s;
+}
+.filter-only-btn:hover {
+  background: var(--accent);
+  border-color: var(--accent);
+  color: var(--accent-fg);
+}
+.filter-list .menu-item:is(:hover, :focus-within) .filter-only-btn {
+  display: inline-flex;
+}
+@media (hover: none) {
+  .filter-list .menu-item .filter-only-btn {
+    display: inline-flex;
+  }
+}
+.filter-list .vcount {
+  flex: none;
+  padding: 2px 6px;
+  border-radius: 99px;
+  background: var(--surface-2);
+  color: var(--muted);
+  font: 500 10.5px/1.2 var(--mono);
+  font-variant-numeric: tabular-nums;
+}
+.filter-list .menu-item:hover .vcount {
+  background: var(--surface);
+}
+.filter-foot {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  padding: 9px 14px;
+  border-top: 1px solid var(--border);
+  background: var(--surface-2);
+  flex: none;
+}
+.filter-tip {
+  color: var(--subtle);
+  font-size: 11px;
+  line-height: 1.35;
+}
+.filter-reset-btn {
+  flex: none;
+  border: 1px solid var(--border-strong);
+  background: var(--surface);
+  color: var(--muted);
+  cursor: pointer;
+  font: 500 11.5px/1 var(--sans);
+  padding: 5px 9px;
+  border-radius: 6px;
+  transition: border-color .14s, color .14s, background-color .14s;
+}
+.filter-reset-btn:hover {
+  border-color: var(--err-border);
+  color: var(--err);
+  background: var(--err-soft);
+}
+
+/* ── 外层接口字段悬浮毛玻璃面板（#outerFields） ── */
+#outerFields, .outer-popover {
+  position: absolute;
+  top: 48px;
+  left: 160px;
+  z-index: 60;
+  min-width: 248px;
+  max-width: min(380px, calc(100% - 24px));
+  max-height: min(360px, 60vh);
+  display: flex;
+  flex-direction: column;
+  overflow: hidden;
+  border-radius: var(--r-l);
+  background: var(--popover-bg);
+  -webkit-backdrop-filter: blur(18px);
+  backdrop-filter: blur(18px);
+  border: 1px solid var(--border-strong);
+  box-shadow: var(--shadow-pop);
+  animation: popIn .12s ease-out;
+}
+.outer-pop-head {
+  height: 38px;
+  flex: none;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  padding: 0 10px 0 14px;
+  border-bottom: 1px solid var(--border);
+  font-size: 12.5px;
+  font-weight: 600;
+  color: var(--text);
+}
+.outer-pop-body {
+  padding: 6px 14px 10px;
+  overflow: auto;
+  display: flex;
+  flex-direction: column;
+}
+.outer-kv {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 16px;
+  min-height: 30px;
+  padding: 4px 0;
+  font: 400 12.5px/1.35 var(--mono);
+  border-bottom: 1px dashed var(--border);
+}
+.outer-kv:last-child { border-bottom: 0; }
+.outer-k {
+  color: var(--muted);
+  flex: 0 1 auto;
+  min-width: 0;
+  max-width: 56%;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.outer-eq {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  overflow: hidden;
+  clip-path: inset(50%);
+}
+.outer-v {
+  color: var(--text);
+  text-align: right;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.outer-v.is-num {
+  color: var(--outer-num);
+  font-weight: 600;
+}
+.outer-v.is-str { color: var(--outer-str); }
+.outer-v.is-bool {
+  color: var(--outer-bool);
+  font-weight: 600;
+}
+.outer-v.is-null {
+  color: var(--subtle);
+  font-style: italic;
+}
+
+/* ── 统一弹窗样式：#helpModal & #excelDialog ── */
+.modal-backdrop {
+  position: fixed;
+  inset: 0;
+  z-index: 2000;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  padding: 20px;
+  background: var(--backdrop);
+  -webkit-backdrop-filter: blur(5px);
+  backdrop-filter: blur(5px);
+}
+.modal, #excelDialog {
+  background: var(--popover-bg);
+  -webkit-backdrop-filter: blur(18px);
+  backdrop-filter: blur(18px);
+  border: 1px solid var(--border-strong);
+  border-radius: var(--r-xl);
+  color: var(--text);
+  box-shadow: var(--shadow-pop);
+  overflow: hidden;
+  padding: 0;
+}
+.modal {
+  width: min(540px, 94vw);
+  max-height: 82vh;
+  display: flex;
+  flex-direction: column;
+}
+.modal:focus { outline: none; }
+.modal-head, .dialog-title {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  padding: 14px 20px;
+  border-bottom: 1px solid var(--border);
+  flex: none;
+}
+.modal-head h3, .dialog-title h3, .modal > h3 {
+  margin: 0;
+  font-size: 15px;
+  font-weight: 600;
+  color: var(--text);
+}
+.modal-badge {
+  display: inline-flex;
+  align-items: center;
+  height: 20px;
+  padding: 0 7px;
+  margin-left: 8px;
+  border-radius: var(--r-pill);
+  background: var(--surface-3);
+  border: 1px solid var(--border);
+  color: var(--muted);
+  font: 500 11px/1 var(--mono);
+  vertical-align: middle;
+}
+.modal > h3 {
+  padding: 16px 20px 12px;
+  border-bottom: 1px solid var(--border);
+}
+.modal-body, .dialog-fields {
+  padding: 18px 20px;
+  overflow: auto;
+}
+.modal > .help-list {
+  padding: 16px 20px;
+  overflow: auto;
+}
+.help-list {
+  margin: 0;
+  display: grid;
+  gap: 12px;
+  font-size: 13px;
+  line-height: 1.6;
+}
+.help-list dt {
+  font-weight: 600;
+  color: var(--accent);
+  margin-bottom: 2px;
+}
+.help-list dd {
+  margin: 0;
+  color: var(--muted);
+}
+.help-list dd b {
+  color: var(--text);
+  font-weight: 600;
+}
+.help-list code {
+  font: 400 11.5px/1.2 var(--mono);
+  padding: 1px 5px;
+  border-radius: 4px;
+  background: var(--surface-3);
+  border: 1px solid var(--border);
+  color: var(--text-2);
+}
+.modal-foot, .dialog-bottom {
+  display: flex;
+  align-items: center;
+  justify-content: flex-end;
+  gap: 10px;
+  padding: 13px 20px;
+  border-top: 1px solid var(--border);
+  background: var(--surface-2);
+  flex: none;
+}
+
+#excelDialog {
+  width: min(490px, 95vw);
+}
+#excelDialog::backdrop {
+  background: var(--backdrop);
+  -webkit-backdrop-filter: blur(5px);
+  backdrop-filter: blur(5px);
+}
+.export-row {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  justify-content: space-between;
+}
+.dialog-fields {
+  display: grid;
+  gap: 15px;
+}
+#excelDialog label {
+  display: flex;
+  gap: 7px;
+  align-items: center;
+  cursor: pointer;
+  min-width: 0;
+  font-size: 13px;
+  color: var(--text-2);
+}
+#excelDialog input[type="checkbox"],
+#excelDialog input[type="radio"] {
+  accent-color: var(--accent);
+  margin: 0;
+}
+#excelDialog input[type="text"],
+#excelDialog input:not([type]),
+#excelDialog select,
+#fileName {
+  height: 32px;
+  flex: 1;
+  min-width: 0;
+  padding: 0 10px;
+  border-radius: var(--r-s);
+  border: 1px solid var(--border-strong);
+  background: var(--surface-2);
+  color: var(--text);
+  font: 400 13px/1 var(--sans);
+}
+#excelDialog input:focus-visible,
+#excelDialog select:focus-visible {
+  outline: none;
+  border-color: var(--accent);
+  box-shadow: 0 0 0 3px var(--focus-ring);
+}
+#excelDialog .export-row label {
+  flex: 1;
+  flex-direction: column;
+  align-items: stretch;
+  gap: 5px;
+  font-size: 12px;
+  font-weight: 500;
+  color: var(--muted);
+}
+#excelDialog .export-row select { flex: none; }
+#excelDialog fieldset {
+  display: grid;
+  gap: 7px;
+  margin: 0;
+  padding: 10px 12px 12px;
+  border: 1px solid var(--border);
+  border-radius: var(--r-m);
+  background: var(--surface-2);
+}
+#excelDialog legend {
+  padding: 0 6px;
+  font-size: 12px;
+  font-weight: 600;
+  color: var(--muted);
+}
+#excelDialog fieldset label {
+  padding: 8px 10px;
+  border-radius: var(--r-s);
+  border: 1px solid var(--border);
+  background: var(--surface);
+  transition: border-color .14s, background-color .14s;
+}
+#excelDialog fieldset label:hover {
+  border-color: var(--accent-border);
+}
+#excelDialog fieldset label:has(input:checked) {
+  border-color: var(--accent-border);
+  background: var(--accent-soft);
+  color: var(--text);
+  font-weight: 500;
+}
+#excelDialog small {
+  color: var(--muted);
+  font-size: 11.5px;
+}
+#excelDialog fieldset small {
+  margin-left: auto;
+  font-weight: 400;
+}
+.check-grid, #exportDetail {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 10px;
+}
+#exportDetail {
+  padding: 10px 12px;
+  border-radius: var(--r-m);
+  background: var(--surface-2);
+  border: 1px solid var(--border);
+}
+#exportDetail label:first-child { grid-column: 1 / -1; }
+.dialog-bottom { justify-content: space-between; }
+#estimate {
+  flex: 1;
+  font-size: 12px;
+  color: var(--muted);
+  font-variant-numeric: tabular-nums;
+}
+
+/* ── Toast ── */
+#toast {
+  position: fixed;
+  left: 50%;
+  bottom: 24px;
+  z-index: 3000;
+  pointer-events: none;
+  padding: 8px 16px;
+  border-radius: var(--r-pill);
+  font-size: 12.5px;
+  font-weight: 500;
+  background: var(--text);
+  color: var(--bg);
+  box-shadow: var(--shadow-pop);
+  opacity: 0;
+  transform: translateX(-50%) translateY(10px);
+  transition: opacity .18s, transform .18s;
+}
+#toast.show {
+  opacity: 1;
+  transform: translateX(-50%);
+}
